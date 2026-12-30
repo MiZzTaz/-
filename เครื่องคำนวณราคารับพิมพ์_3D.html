@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เครื่องคำนวณราคารับพิมพ์ 3D — งานชิ้นส่วนยานยนต์และรับงานทั่วไป</title>
+  <!-- Google Fonts: Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              600: '#4f46e5',
+              700: '#4338ca',
+              800: '#3730a3',
+              900: '#1e293b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans Thai', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Print Stylesheet */
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .print-full { width: 100% !important; max-width: 100% !important; position: static !important; }
+      .card-shadow { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      #tab-calc { display: block !important; }
+      #tab-compare, #tab-history { display: none !important; }
+      .layout-grid { display: block !important; }
+      .left-col { display: none !important; }
+      .right-col { width: 100% !important; }
+      @page { margin: 12mm; }
+    }
+    .print-only { display: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300">
+    <div id="toast-inner" class="flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium border border-slate-700">
+      <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toast-msg">ดำเนินการเรียบร้อย</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">เครื่องคำนวณราคารับพิมพ์ 3D</h1>
+          <p class="text-xs sm:text-sm text-slate-500">ประเมินต้นทุนและราคาขายสำหรับชิ้นส่วนยานยนต์และการรับงานทั่วไป</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-reset" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          คืนค่าเริ่มต้น
+        </button>
+        <button id="btn-print" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" />
+          </svg>
+          พิมพ์ / บันทึก PDF
+        </button>
+      </div>
+    </div>
+    <!-- Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100">
+      <button type="button" data-tab="tab-calc" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-700 transition">
+        1. ประเมินราคา
+      </button>
+      <button type="button" data-tab="tab-compare" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+        2. ตารางเปรียบเทียบสถานการณ์
+      </button>
+      <button type="button" data-tab="tab-history" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+        3. ประวัติใบเสนอราคา <span id="history-badge" class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-slate-200 text-slate-700 tabular-nums">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+
+    <!-- Print-only Header -->
+    <div class="print-only mb-5 pb-3 border-b-2 border-slate-800">
+      <h1 class="text-2xl font-bold text-slate-900">ใบสรุปประเมินราคารับพิมพ์ 3 มิติ</h1>
+      <div class="mt-1 text-sm text-slate-700 flex flex-wrap gap-x-6 gap-y-1">
+        <span>ชิ้นงาน: <strong id="print-job-name">ฝาครอบฐาน (ตัวอย่าง)</strong></span>
+        <span>วัสดุ: <strong id="print-material">ASA</strong></span>
+        <span>น้ำหนักรวม: <strong id="print-grams" class="tabular-nums">100 ก.</strong></span>
+        <span>เวลาพิมพ์: <strong id="print-time" class="tabular-nums">4 ชม. 0 นาที</strong></span>
+        <span>จำนวน: <strong id="print-qty" class="tabular-nums">1 ชิ้น</strong></span>
+      </div>
+    </div>
+
+    <!-- TAB 1: CALCULATOR -->
+    <section id="tab-calc" class="tab-panel">
+      <div class="layout-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left Column: Forms -->
+        <div class="left-col lg:col-span-6 space-y-4">
+
+          <!-- Card 1: Slicer Job Info -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2 mb-3.5">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">1</span>
+                ข้อมูลชิ้นงาน (Slicer)
+              </h2>
+            </div>
+
+            <div class="space-y-3.5">
+              <div>
+                <label for="jobName" class="block text-xs font-medium text-slate-600 mb-1">ชื่อชิ้นงาน / ออเดอร์</label>
+                <input id="jobName" type="text" value="ฝาครอบฐาน (ตัวอย่าง)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              </div>
+
+              <div>
+                <span class="block text-xs font-medium text-slate-600 mb-1.5">ปุ่มลัดขนาดชิ้นงาน</span>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" data-preset="clip" class="preset-job px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition">คลิปล็อก (20ก. / 1ชม.)</button>
+                  <button type="button" data-preset="bracket" class="preset-job px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition">ขายึดกลาง (50ก. / 2.5ชม.)</button>
+                  <button type="button" data-preset="cover" class="preset-job px-2.5 py-1.5 rounded-lg text-xs font-medium border border-indigo-300 bg-indigo-50 text-indigo-700 transition">ฝาครอบฐาน (100ก. / 4ชม.)</button>
+                  <button type="button" data-preset="duct" class="preset-job px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition">โครงยึดใหญ่ (250ก. / 10ชม.)</button>
+                  <button type="button" data-preset="large" class="preset-job px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 transition">เต็มฐาน (500ก. / 20ชม.)</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="col-span-2 sm:col-span-2">
+                  <label for="gramsTotal" class="block text-xs font-medium text-slate-600 mb-1">น้ำหนักเส้นรวม/รอบ (กรัม)</label>
+                  <input id="gramsTotal" type="number" min="0" step="1" value="100" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <p class="text-[11px] text-slate-400 mt-0.5">รวม Support / Brim / Purge</p>
+                </div>
+                <div>
+                  <label for="printHours" class="block text-xs font-medium text-slate-600 mb-1">เวลาพิมพ์ (ชม.)</label>
+                  <input id="printHours" type="number" min="0" step="1" value="4" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="printMinutes" class="block text-xs font-medium text-slate-600 mb-1">นาที</label>
+                  <input id="printMinutes" type="number" min="0" max="59" step="1" value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+
+              <div class="w-full sm:w-1/2">
+                <label for="qty" class="block text-xs font-medium text-slate-600 mb-1">จำนวนชิ้นที่พิมพ์พร้อมกัน/รอบ (ชิ้น)</label>
+                <input id="qty" type="number" min="1" step="1" value="1" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Filament -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2 mb-3.5">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">2</span>
+                วัสดุและเส้น Filament
+              </h2>
+              <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full tabular-nums">
+                <span id="filRateDisplay">0.40</span> บาท/กรัม
+              </span>
+            </div>
+
+            <div class="space-y-3.5">
+              <div>
+                <label for="material" class="block text-xs font-medium text-slate-600 mb-1">ชื่อวัสดุ (ช่วยระบุในใบเสนอราคา — ไม่ล็อกราคา)</label>
+                <select id="material" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="ASA" selected>ASA</option>
+                  <option value="ASA-CF">ASA-CF</option>
+                  <option value="ABS">ABS</option>
+                  <option value="ABS-CF">ABS-CF</option>
+                  <option value="PET-CF">PET-CF</option>
+                  <option value="PAHT-CF">PAHT-CF</option>
+                  <option value="TPU">TPU</option>
+                  <option value="กำหนดเอง">กำหนดเอง</option>
+                </select>
+                <p class="text-[11px] text-slate-400 mt-1">กรุณาแก้ไขราคาม้วนและน้ำหนักตามม้วนจริงที่ใช้</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="spoolPrice" class="block text-xs font-medium text-slate-600 mb-1">ราคาม้วน (บาท)</label>
+                  <input id="spoolPrice" type="number" min="0" step="10" value="400" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label for="spoolWeightG" class="text-xs font-medium text-slate-600">น้ำหนักม้วน (กรัม)</label>
+                    <div class="flex gap-1">
+                      <button type="button" data-spool="1000" class="preset-spool px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">1 กก.</button>
+                      <button type="button" data-spool="500" class="preset-spool px-2 py-0.5 rounded text-[11px] font-medium bg-slate-50 text-slate-600 border border-slate-200">500 ก.</button>
+                    </div>
+                  </div>
+                  <input id="spoolWeightG" type="number" min="1" step="50" value="1000" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Electricity & Heat Soak -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-3.5">
+              <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">3</span>
+              ค่าไฟและเวลาอุ่นตู้พิมพ์ (Heat Soak)
+            </h2>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="elecRate" class="block text-xs font-medium text-slate-600 mb-1">ค่าไฟต่อหน่วย (บาท/kWh)</label>
+                <input id="elecRate" type="number" min="0" step="0.1" value="5" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="printWatt" class="block text-xs font-medium text-slate-600 mb-1">กำลังไฟเฉลี่ยขณะพิมพ์ (W)</label>
+                <input id="printWatt" type="number" min="0" step="10" value="200" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="preheatMin" class="block text-xs font-medium text-slate-600 mb-1">เวลาอุ่นตู้พิมพ์ (นาที)</label>
+                <input id="preheatMin" type="number" min="0" step="5" value="30" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="preheatWatt" class="block text-xs font-medium text-slate-600 mb-1">กำลังไฟขณะอุ่นตู้ (W)</label>
+                <input id="preheatWatt" type="number" min="0" step="10" value="300" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Machine & Payback -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">4</span>
+                เครื่องพิมพ์และการคืนทุน / ค่าเสื่อม
+              </h2>
+              <span class="text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full tabular-nums">
+                <span id="depRateDisplay">8.00</span> บาท/ชม.
+              </span>
+            </div>
+
+            <div class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="machinePrice" class="block text-xs font-medium text-slate-600 mb-1">ราคาเครื่องพิมพ์ (บาท)</label>
+                  <input id="machinePrice" type="number" min="0" step="100" value="4000" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="paybackHr" class="block text-xs font-medium text-slate-600 mb-1">เป้าคืนทุน / อายุใช้งาน (ชม.)</label>
+                  <input id="paybackHr" type="number" min="1" step="50" value="500" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-payback="50" class="preset-payback px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 transition">50 ชม.</button>
+                <button type="button" data-payback="300" class="preset-payback px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 transition">300 ชม.</button>
+                <button type="button" data-payback="500" class="preset-payback px-2.5 py-1 rounded-lg text-xs font-medium border border-indigo-300 bg-indigo-50 text-indigo-700 transition">500 ชม.</button>
+                <button type="button" data-payback="1000" class="preset-payback px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 transition">1,000 ชม.</button>
+                <button type="button" data-payback="2000" class="preset-payback px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 transition">2,000 ชม.</button>
+              </div>
+
+              <div class="text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100 flex items-center justify-between">
+                <span>จำนวนรอบงานลักษณะนี้เพื่อคืนทุนเครื่องครบ:</span>
+                <strong id="paybackRunsDisplay" class="text-slate-900 tabular-nums">111.1 รอบ</strong>
+              </div>
+
+              <!-- Amber warning when paybackHr < 150 -->
+              <div id="payback-warning" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-start gap-2">
+                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span><strong>เป้าคืนทุนเร่งมาก:</strong> ค่าเครื่องอยู่ที่ <span id="payback-warn-rate" class="font-bold tabular-nums">80.00</span> บาท/ชม. ซึ่งจะกินสัดส่วนสูงของต้นทุนรวมและอาจทำให้ราคาขายสูงกว่าตลาด แนะนำให้เทียบที่แท็บเปรียบเทียบสถานการณ์</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 5: Labor & Failure Buffer -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-3.5">
+              <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">5</span>
+              ค่าแรงและสำรองงานเสีย
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="laborMin" class="block text-xs font-medium text-slate-600 mb-1">เวลาทำจริง/รอบ (นาที)</label>
+                <input id="laborMin" type="number" min="0" step="5" value="30" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="laborRate" class="text-xs font-medium text-slate-600">ค่าแรง (บาท/ชม.)</label>
+                </div>
+                <input id="laborRate" type="number" min="0" step="10" value="50" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div class="flex gap-1 mt-1">
+                  <button type="button" data-labor="50" class="preset-labor px-2 py-0.5 rounded text-[11px] font-medium border border-indigo-200 bg-indigo-50 text-indigo-700">50</button>
+                  <button type="button" data-labor="100" class="preset-labor px-2 py-0.5 rounded text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600">100</button>
+                  <button type="button" data-labor="150" class="preset-labor px-2 py-0.5 rounded text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600">150</button>
+                </div>
+              </div>
+              <div>
+                <label for="failPct" class="block text-xs font-medium text-slate-600 mb-1">สำรองงานเสีย (%)</label>
+                <input id="failPct" type="number" min="0" max="100" step="1" value="15" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <p class="text-[11px] text-slate-400 mt-0.5">ของค่าเส้น+ค่าไฟรวม</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 6: Extras (Collapsible) -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" id="toggle-extras-panel" class="flex items-center gap-2 text-base font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">6</span>
+                ค่าใช้จ่ายเพิ่มเติม
+                <svg id="extras-chevron" class="w-4 h-4 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <label class="inline-flex items-center cursor-pointer gap-2">
+                <span class="text-xs font-medium text-slate-600">รวมค่าเพิ่มเติม</span>
+                <input id="includeExtras" type="checkbox" checked class="sr-only peer" />
+                <div class="relative w-10 h-5 bg-slate-200 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+              </label>
+            </div>
+
+            <div id="extras-body" class="mt-4 space-y-3 border-t border-slate-100 pt-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="dryerElecPerCycle" class="block text-xs font-medium text-slate-600 mb-1">ค่าไฟอบเส้น/รอบอบ (บาท)</label>
+                  <input id="dryerElecPerCycle" type="number" min="0" step="0.5" value="1.5" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <p class="text-[11px] text-slate-400 mt-0.5">เช่น 50 W × 6 ชม. × 5 บาท</p>
+                </div>
+                <div>
+                  <label for="jobsPerDryCycle" class="block text-xs font-medium text-slate-600 mb-1">จำนวนงานต่อการอบ 1 รอบ</label>
+                  <input id="jobsPerDryCycle" type="number" min="1" step="1" value="1" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="maintPerHr" class="block text-xs font-medium text-slate-600 mb-1">ค่าซ่อมบำรุง/อะไหล่ (บาท/ชม. ครองเครื่อง)</label>
+                  <input id="maintPerHr" type="number" min="0" step="0.5" value="3" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="packPerOrder" class="block text-xs font-medium text-slate-600 mb-1">ค่ากล่องและแพ็กกิ้ง (บาท/ออเดอร์)</label>
+                  <input id="packPerOrder" type="number" min="0" step="1" value="20" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+
+              <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
+                <span class="text-xs font-medium text-slate-700">คิดค่ากล่องตามจริง (ไม่บวก Markup)</span>
+                <input id="packPassThrough" type="checkbox" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500" />
+              </label>
+
+              <div>
+                <label for="customServiceCost" class="block text-xs font-medium text-slate-600 mb-1">ค่าบริการเสริมอื่น ๆ (CAD / ขัดพ่นสี — บาท/ออเดอร์)</label>
+                <input id="customServiceCost" type="number" min="0" step="10" value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 7: Markup, GP, VAT & Shipping -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-3.5">
+              <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">7</span>
+              กำไร ช่องทางขาย และภาษี
+            </h2>
+            <div class="space-y-3.5">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="markupPct" class="text-xs font-medium text-slate-600">เปอร์เซ็นต์กำไรบวกเพิ่ม (Markup %)</label>
+                  <div class="flex items-center gap-1">
+                    <input id="markupPct" type="number" min="0" max="500" step="5" value="50" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-sm text-right font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <span class="text-xs text-slate-500">%</span>
+                  </div>
+                </div>
+                <input id="markupSlider" type="range" min="0" max="200" step="5" value="50" class="w-full accent-indigo-600 cursor-pointer" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label for="gpPct" class="text-xs font-medium text-slate-600">ค่าธรรมเนียม GP (%)</label>
+                    <div class="flex gap-1">
+                      <button type="button" data-gp="0" class="preset-gp px-1.5 py-0.5 rounded text-[11px] font-medium border border-indigo-200 bg-indigo-50 text-indigo-700">0%</button>
+                      <button type="button" data-gp="10" class="preset-gp px-1.5 py-0.5 rounded text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600">10%</button>
+                      <button type="button" data-gp="15" class="preset-gp px-1.5 py-0.5 rounded text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-600">15%</button>
+                    </div>
+                  </div>
+                  <input id="gpPct" type="number" min="0" max="90" step="1" value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label for="shippingFee" class="block text-xs font-medium text-slate-600 mb-1">ค่าจัดส่งเก็บแยก (บาท)</label>
+                  <input id="shippingFee" type="number" min="0" step="5" value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 cursor-pointer">
+                  <span class="text-xs font-medium text-slate-700">รวม VAT 7%</span>
+                  <input id="includeVat" type="checkbox" class="sr-only peer" />
+                  <div class="relative w-10 h-5 bg-slate-200 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                </label>
+                <div>
+                  <label for="minOrderAlert" class="block text-xs font-medium text-slate-600 mb-1">เกณฑ์เตือนขั้นต่ำ (บาท)</label>
+                  <input id="minOrderAlert" type="number" min="0" step="10" value="120" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right Column: Sticky Summary -->
+        <div class="right-col lg:col-span-6 lg:sticky lg:top-[128px] space-y-4">
+
+          <!-- KPI Cards (4) -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="card-shadow bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4">
+              <div class="text-xs font-medium text-slate-500">จุดคุ้มทุนรวม (0% Markup)</div>
+              <div id="kpi-fullcost" class="mt-1 text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">147.46 ฿</div>
+              <div id="kpi-fullcost-unit" class="text-[11px] text-slate-400 tabular-nums mt-0.5 hidden">ต่อชิ้น: 147.46 ฿</div>
+            </div>
+            <div class="card-shadow bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4">
+              <div class="text-xs font-medium text-slate-500">ราคาขายแนะนำ (ก่อน GP/VAT)</div>
+              <div id="kpi-netselling" class="mt-1 text-xl sm:text-2xl font-bold text-indigo-700 tabular-nums">221.19 ฿</div>
+              <div id="kpi-netselling-unit" class="text-[11px] text-slate-400 tabular-nums mt-0.5 hidden">ต่อชิ้น: 221.19 ฿</div>
+            </div>
+            <div class="card-shadow bg-slate-900 rounded-2xl border border-slate-800 shadow-sm p-3.5 sm:p-4 text-white">
+              <div class="text-xs font-medium text-slate-300">ราคาตั้งขายสุทธิ (ลูกค้าชำระ)</div>
+              <div id="kpi-final" class="mt-1 text-xl sm:text-2xl font-bold text-white tabular-nums">221.19 ฿</div>
+              <div id="kpi-final-unit" class="text-[11px] text-slate-300 tabular-nums mt-0.5">รวม GP / VAT / ค่าส่ง</div>
+            </div>
+            <div class="card-shadow bg-white rounded-2xl border border-emerald-200 shadow-sm p-3.5 sm:p-4">
+              <div class="text-xs font-medium text-slate-500">กำไรสุทธิ</div>
+              <div id="kpi-profit" class="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">73.73 ฿</div>
+              <div id="kpi-margin" class="text-[11px] font-semibold text-emerald-600 tabular-nums mt-0.5">มาร์จิน 33.3%</div>
+            </div>
+          </div>
+
+          <!-- Dynamic Alerts -->
+          <div id="alerts-box" class="space-y-2 no-print">
+            <div id="alert-min-order" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+              <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+              </svg>
+              <span><strong>ต่ำกว่าราคาขั้นต่ำ:</strong> ราคาขายก่อน GP/VAT ต่ำกว่าเกณฑ์ขั้นต่ำที่ตั้งไว้ (<span id="alert-min-val" class="font-semibold tabular-nums">120</span> บาท) แนะนำให้พิมพ์หลายชิ้นพร้อมกันหรือปรับราคาขั้นต่ำ</span>
+            </div>
+            <div id="alert-asa-open" class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600 flex items-start gap-2">
+              <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>หมายเหตุ: หากพิมพ์ <strong>ASA / ABS / CF</strong> ในเครื่องเปิดโล่ง เวลาพิมพ์จริงและอัตราพิมพ์เสียอาจสูงขึ้นกว่าค่าที่ตั้งไว้</span>
+            </div>
+          </div>
+
+          <!-- Chart Card -->
+          <div class="card-shadow bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-bold text-slate-900">สัดส่วนราคาขาย (ก่อน GP / VAT / ค่าส่ง)</h3>
+              <span class="text-xs text-slate-500 tabular-nums">เวลาครองเครื่อง <strong id="totalMachHrDisplay" class="text-slate-800">4.50</strong> ชม.</span>
+            </div>
+            <div class="relative h-56 sm:h-64 w-full flex items-center justify-center">
+              <canvas id="costChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="no-print grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button id="btn-save-history" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
+              </svg>
+              บันทึกเข้าประวัติใบเสนอราคา
+            </button>
+            <button id="btn-copy-line" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              คัดลอกสรุปส่งแชต LINE
+            </button>
+          </div>
+
+          <!-- Line-item Breakdown Table -->
+          <div class="card-shadow bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">แจกแจงต้นทุนและราคาละเอียด</h3>
+              <span id="breakdown-qty-badge" class="text-[11px] font-medium text-slate-500">ต่อรอบ (1 ชิ้น)</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs sm:text-sm">
+                <thead class="bg-slate-50/70 text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th class="text-left font-medium py-2 px-4">รายการ</th>
+                    <th class="text-right font-medium py-2 px-4">รวม/รอบ (฿)</th>
+                    <th id="th-per-unit" class="text-right font-medium py-2 px-4 hidden">ต่อชิ้น (฿)</th>
+                  </tr>
+                </thead>
+                <tbody id="breakdown-tbody" class="divide-y divide-slate-100 tabular-nums">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-500 leading-relaxed px-1">
+            * หมายเหตุ: ค่า VAT 7% และค่าธรรมเนียม %GP เป็นตัวเลขประมาณการเพื่อช่วยคำนวณราคา ควรตรวจสอบเงื่อนไขจริงกับแพลตฟอร์มและนักบัญชี
+          </p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 2: SCENARIO COMPARISON -->
+    <section id="tab-compare" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">ตารางเปรียบเทียบสถานการณ์ (ชิ้นงานปัจจุบัน)</h2>
+            <p class="text-xs sm:text-sm text-slate-500">
+              เทียบเป้าคืนทุนเครื่อง 50 / 300 / 500 / 1,000 ชม. × ค่าแรง 50 / 100 บาท/ชม. × ม้วน 1 กก. / 500 ก.
+            </p>
+          </div>
+          <div class="text-xs bg-indigo-50 text-indigo-800 border border-indigo-200 px-3 py-1.5 rounded-lg tabular-nums">
+            <span id="compare-summary">ฝาครอบฐาน · 100 ก. · 4 ชม. · Markup 50%</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="text-left font-semibold py-2.5 px-3">เป้าคืนทุนเครื่อง</th>
+                <th class="text-left font-semibold py-2.5 px-3">ค่าแรง</th>
+                <th class="text-right font-semibold py-2.5 px-3">คุ้มทุน (ม้วน 1 กก.)</th>
+                <th class="text-right font-semibold py-2.5 px-3">ราคาขาย (ม้วน 1 กก.)</th>
+                <th class="text-right font-semibold py-2.5 px-3">คุ้มทุน (ม้วน 500 ก.)</th>
+                <th class="text-right font-semibold py-2.5 px-3">ราคาขาย (ม้วน 500 ก.)</th>
+              </tr>
+            </thead>
+            <tbody id="compare-tbody" class="divide-y divide-slate-100 tabular-nums">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-3">
+          * ช่องที่ไฮไลต์สีน้ำเงิน/ส้ม คือกรณีที่ตรงกับค่าที่เลือกอยู่ในหน้า "ประเมินราคา" ปัจจุบัน (ราคายังไม่รวม GP, VAT 7% และค่าส่ง)
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 3: HISTORY -->
+    <section id="tab-history" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">ประวัติใบเสนอราคา (บันทึกในเบราว์เซอร์)</h2>
+            <p class="text-xs sm:text-sm text-slate-500">เลือกติ๊กหลายรายการเพื่อรวมยอดเสนอราคา หรือกดโหลดกลับมาแก้ไขได้</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-clear-history" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+              ล้างประวัติทั้งหมด
+            </button>
+          </div>
+        </div>
+
+        <!-- Selected Sum Banner -->
+        <div id="history-sum-bar" class="hidden mb-4 rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm text-indigo-900">
+            เลือกไว้ <strong id="selected-count" class="tabular-nums">0</strong> รายการ · ยอดสุทธิรวม:
+            <strong id="selected-total" class="text-lg text-indigo-700 tabular-nums ml-1">0.00 ฿</strong>
+          </div>
+          <button id="btn-copy-selected" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+            คัดลอกยอดรวมส่งแชต
+          </button>
+        </div>
+
+        <div id="history-empty" class="py-12 text-center text-slate-400 text-sm">
+          ยังไม่มีรายการใบเสนอราคาที่บันทึกไว้<br />กดปุ่ม <strong class="text-slate-600">"บันทึกเข้าประวัติใบเสนอราคา"</strong> ในหน้าแรกเพื่อเก็บรายการ
+        </div>
+
+        <div id="history-list" class="space-y-2.5">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="no-print border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 text-center text-xs text-slate-500">
+      เครื่องคำนวณราคารับพิมพ์ 3D · ข้อมูลประวัติถูกเก็บไว้ในเครื่องของคุณด้วย localStorage เท่านั้น
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'thai_3dprint_quote_history_v1';
+
+      const DEFAULTS = {
+        jobName: 'ฝาครอบฐาน (ตัวอย่าง)',
+        gramsTotal: 100,
+        printHours: 4,
+        printMinutes: 0,
+        qty: 1,
+        material: 'ASA',
+        spoolPrice: 400,
+        spoolWeightG: 1000,
+        elecRate: 5,
+        printWatt: 200,
+        preheatMin: 30,
+        preheatWatt: 300,
+        machinePrice: 4000,
+        paybackHr: 500,
+        laborMin: 30,
+        laborRate: 50,
+        failPct: 15,
+        includeExtras: true,
+        dryerElecPerCycle: 1.5,
+        jobsPerDryCycle: 1,
+        maintPerHr: 3,
+        packPerOrder: 20,
+        packPassThrough: false,
+        customServiceCost: 0,
+        markupPct: 50,
+        gpPct: 0,
+        includeVat: false,
+        shippingFee: 0,
+        minOrderAlert: 120,
+      };
+
+      const JOB_PRESETS = {
+        clip: { name: 'คลิปล็อก (ตัวอย่าง)', grams: 20, hr: 1, min: 0 },
+        bracket: { name: 'ขายึดกลาง (ตัวอย่าง)', grams: 50, hr: 2, min: 30 },
+        cover: { name: 'ฝาครอบฐาน (ตัวอย่าง)', grams: 100, hr: 4, min: 0 },
+        duct: { name: 'โครงยึดใหญ่ (ตัวอย่าง)', grams: 250, hr: 10, min: 0 },
+        large: { name: 'เต็มฐาน (ตัวอย่าง)', grams: 500, hr: 20, min: 0 },
+      };
+
+      let chartInstance = null;
+      let toastTimer = null;
+
+      function $(id) { return document.getElementById(id); }
+
+      function num(val, fallback = 0) {
+        const n = parseFloat(val);
+        return Number.isFinite(n) && n >= 0 ? n : fallback;
+      }
+
+      function fmt(val) {
+        if (!Number.isFinite(val)) return '0.00';
+        return val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function fmtPct(val) {
+        if (!Number.isFinite(val)) return '0.0';
+        return val.toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      }
+
+      function showToast(msg) {
+        const el = $('toast');
+        $('toast-msg').textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      function readState() {
+        return {
+          jobName: $('jobName').value.trim() || 'ชิ้นงานพิมพ์ 3D',
+          gramsTotal: num($('gramsTotal').value, 0),
+          printHours: num($('printHours').value, 0),
+          printMinutes: Math.min(59, num($('printMinutes').value, 0)),
+          qty: Math.max(1, Math.floor(num($('qty').value, 1))),
+          material: $('material').value,
+          spoolPrice: num($('spoolPrice').value, 0),
+          spoolWeightG: num($('spoolWeightG').value, 0),
+          elecRate: num($('elecRate').value, 0),
+          printWatt: num($('printWatt').value, 0),
+          preheatMin: num($('preheatMin').value, 0),
+          preheatWatt: num($('preheatWatt').value, 0),
+          machinePrice: num($('machinePrice').value, 0),
+          paybackHr: num($('paybackHr').value, 0),
+          laborMin: num($('laborMin').value, 0),
+          laborRate: num($('laborRate').value, 0),
+          failPct: num($('failPct').value, 0),
+          includeExtras: $('includeExtras').checked,
+          dryerElecPerCycle: num($('dryerElecPerCycle').value, 0),
+          jobsPerDryCycle: Math.max(1, num($('jobsPerDryCycle').value, 1)),
+          maintPerHr: num($('maintPerHr').value, 0),
+          packPerOrder: num($('packPerOrder').value, 0),
+          packPassThrough: $('packPassThrough').checked,
+          customServiceCost: num($('customServiceCost').value, 0),
+          markupPct: num($('markupPct').value, 0),
+          gpPct: Math.min(99, num($('gpPct').value, 0)),
+          includeVat: $('includeVat').checked,
+          shippingFee: num($('shippingFee').value, 0),
+          minOrderAlert: num($('minOrderAlert').value, 0),
+        };
+      }
+
+      function applyState(s) {
+        $('jobName').value = s.jobName;
+        $('gramsTotal').value = s.gramsTotal;
+        $('printHours').value = s.printHours;
+        $('printMinutes').value = s.printMinutes;
+        $('qty').value = s.qty;
+        $('material').value = s.material;
+        $('spoolPrice').value = s.spoolPrice;
+        $('spoolWeightG').value = s.spoolWeightG;
+        $('elecRate').value = s.elecRate;
+        $('printWatt').value = s.printWatt;
+        $('preheatMin').value = s.preheatMin;
+        $('preheatWatt').value = s.preheatWatt;
+        $('machinePrice').value = s.machinePrice;
+        $('paybackHr').value = s.paybackHr;
+        $('laborMin').value = s.laborMin;
+        $('laborRate').value = s.laborRate;
+        $('failPct').value = s.failPct;
+        $('includeExtras').checked = !!s.includeExtras;
+        $('dryerElecPerCycle').value = s.dryerElecPerCycle;
+        $('jobsPerDryCycle').value = s.jobsPerDryCycle;
+        $('maintPerHr').value = s.maintPerHr;
+        $('packPerOrder').value = s.packPerOrder;
+        $('packPassThrough').checked = !!s.packPassThrough;
+        $('customServiceCost').value = s.customServiceCost;
+        $('markupPct').value = s.markupPct;
+        $('markupSlider').value = Math.min(200, s.markupPct);
+        $('gpPct').value = s.gpPct;
+        $('includeVat').checked = !!s.includeVat;
+        $('shippingFee').value = s.shippingFee;
+        $('minOrderAlert').value = s.minOrderAlert;
+        updateAll();
+      }
+
+      function calculate(s) {
+        const printHr = s.printHours + s.printMinutes / 60;
+        const preheatHr = s.preheatMin / 60;
+        const totalMachHr = printHr + preheatHr;
+        const filRate = s.spoolWeightG > 0 ? s.spoolPrice / s.spoolWeightG : 0;
+        const filamentCost = s.gramsTotal * filRate;
+        const printElec = printHr * (s.printWatt / 1000) * s.elecRate;
+        const preheatElec = preheatHr * (s.preheatWatt / 1000) * s.elecRate;
+        const totalElec = printElec + preheatElec;
+        const directCost = filamentCost + totalElec;
+        const failBuffer = directCost * (s.failPct / 100);
+        const depRatePerHr = s.paybackHr > 0 ? s.machinePrice / s.paybackHr : 0;
+        const depCost = totalMachHr * depRatePerHr;
+        const laborCost = (s.laborMin / 60) * s.laborRate;
+        const dryerCost = s.includeExtras && s.jobsPerDryCycle > 0 ? s.dryerElecPerCycle / s.jobsPerDryCycle : 0;
+        const maintCost = s.includeExtras ? totalMachHr * s.maintPerHr : 0;
+        const packCost = s.includeExtras ? s.packPerOrder : 0;
+        const extrasTotal = dryerCost + maintCost + packCost;
+        const fullCost = filamentCost + totalElec + failBuffer + depCost + laborCost + extrasTotal + s.customServiceCost;
+        const markupBase = (s.includeExtras && s.packPassThrough) ? (fullCost - packCost) : fullCost;
+        const netSelling = markupBase * (1 + s.markupPct / 100) + ((s.includeExtras && s.packPassThrough) ? packCost : 0);
+        const profit = netSelling - fullCost;
+        const grossMarginPct = netSelling > 0 ? (profit / netSelling) * 100 : 0;
+        const listPriceExVat = s.gpPct < 100 ? netSelling / (1 - s.gpPct / 100) : netSelling;
+        const gpFee = listPriceExVat - netSelling;
+        const vatAmt = s.includeVat ? listPriceExVat * 0.07 : 0;
+        const finalPayable = listPriceExVat + vatAmt + s.shippingFee;
+        const paybackRuns = depCost > 0 ? s.machinePrice / depCost : 0;
+
+        return {
+          printHr, preheatHr, totalMachHr, filRate,
+          filamentCost, printElec, preheatElec, totalElec, directCost,
+          failBuffer, depRatePerHr, depCost, laborCost,
+          dryerCost, maintCost, packCost, extrasTotal,
+          fullCost, markupBase, netSelling, profit, grossMarginPct,
+          listPriceExVat, gpFee, vatAmt, finalPayable, paybackRuns
+        };
+      }
+
+      function renderChart(c) {
+        const labels = [
+          'ค่าเส้น Filament',
+          'ค่าไฟพิมพ์ + อุ่นตู้',
+          'สำรองงานเสีย',
+          'ค่าคืนทุนเครื่อง',
+          'ค่าแรงหน้างาน',
+          'ค่าเพิ่มเติม + บริการเสริม',
+          'กำไร'
+        ];
+        const dataVals = [
+          c.filamentCost,
+          c.totalElec,
+          c.failBuffer,
+          c.depCost,
+          c.laborCost,
+          c.extrasTotal + num($('customServiceCost').value, 0),
+          Math.max(0, c.profit)
+        ];
+        const colors = [
+          '#334155', // slate-700
+          '#0ea5e9', // sky-500
+          '#f59e0b', // amber-500
+          '#6366f1', // indigo-500
+          '#8b5cf6', // violet-500
+          '#94a3b8', // slate-400
+          '#10b981', // emerald-500
+        ];
+
+        const ctx = $('costChart').getContext('2d');
+        if (!chartInstance) {
+          chartInstance = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+              labels,
+              datasets: [{
+                data: dataVals,
+                backgroundColor: colors,
+                borderWidth: 2,
+                borderColor: '#ffffff',
+                hoverOffset: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '58%',
+              plugins: {
+                legend: {
+                  position: 'right',
+                  labels: {
+                    font: { family: "'Noto Sans Thai', sans-serif", size: 11 },
+                    boxWidth: 12,
+                    padding: 10
+                  }
+                },
+                tooltip: {
+                  titleFont: { family: "'Noto Sans Thai', sans-serif" },
+                  bodyFont: { family: "'Noto Sans Thai', sans-serif" },
+                  callbacks: {
+                    label: function (context) {
+                      const val = context.parsed || 0;
+                      const sum = context.dataset.data.reduce((a, b) => a + b, 0);
+                      const pct = sum > 0 ? (val / sum) * 100 : 0;
+                      return ` ${context.label}: ${fmt(val)} บาท (${fmtPct(pct)}%)`;
+                    }
+                  }
+                }
+              }
+            }
+          });
+        } else {
+          chartInstance.data.datasets[0].data = dataVals;
+          chartInstance.update();
+        }
+      }
+
+      function renderBreakdown(s, c) {
+        const showUnit = s.qty > 1;
+        $('th-per-unit').classList.toggle('hidden', !showUnit);
+        $('breakdown-qty-badge').textContent = showUnit ? `รวม ${s.qty} ชิ้น / เฉลี่ยต่อชิ้น` : 'ต่อรอบ (1 ชิ้น)';
+
+        const rows = [
+          { label: `ค่าเส้น ${s.material} (${s.gramsTotal} ก. × ${fmt(c.filRate)})`, val: c.filamentCost },
+          { label: `ค่าไฟช่วงพิมพ์ (${s.printWatt} W × ${fmt(c.printHr)} ชม.)`, val: c.printElec },
+          { label: `ค่าไฟช่วงอุ่นตู้ (${s.preheatWatt} W × ${s.preheatMin} นาที)`, val: c.preheatElec },
+          { label: `สำรองงานเสีย (${s.failPct}% × ค่าเส้นและค่าไฟ)`, val: c.failBuffer },
+          { label: `ค่าคืนทุนเครื่อง (${fmt(c.totalMachHr)} ชม. × ${fmt(c.depRatePerHr)})`, val: c.depCost },
+          { label: `ค่าแรงหน้างาน (${s.laborMin} นาที × ${fmt(s.laborRate)}/ชม.)`, val: c.laborCost },
+        ];
+
+        if (s.includeExtras) {
+          rows.push({ label: `ค่าอบเส้น (หาร ${s.jobsPerDryCycle} งาน)`, val: c.dryerCost });
+          rows.push({ label: `ค่าซ่อมบำรุง/อะไหล่ (${fmt(c.totalMachHr)} ชม. × ${fmt(s.maintPerHr)})`, val: c.maintCost });
+          rows.push({ label: `ค่ากล่องและแพ็กกิ้ง${s.packPassThrough ? ' (ไม่บวก Markup)' : ''}`, val: c.packCost });
+        }
+        if (s.customServiceCost > 0) {
+          rows.push({ label: 'ค่าบริการเสริมอื่น ๆ (CAD / ทำสี)', val: s.customServiceCost });
+        }
+
+        const specialRows = [
+          { label: 'จุดคุ้มทุนรวม (0% Markup)', val: c.fullCost, cls: 'bg-slate-50 font-bold text-slate-900' },
+          { label: `กำไร (+${s.markupPct}% Markup)`, val: c.profit, cls: 'text-emerald-700 font-semibold' },
+          { label: 'ราคาขายแนะนำ (ก่อน GP/VAT)', val: c.netSelling, cls: 'bg-indigo-50/70 font-bold text-indigo-800' },
+        ];
+
+        if (s.gpPct > 0) {
+          specialRows.push({ label: `ค่าธรรมเนียม GP (${s.gpPct}% แบบ Gross-up)`, val: c.gpFee, cls: 'text-slate-600' });
+        }
+        if (s.includeVat) {
+          specialRows.push({ label: 'ภาษีมูลค่าเพิ่ม VAT 7%', val: c.vatAmt, cls: 'text-slate-600' });
+        }
+        if (s.shippingFee > 0) {
+          specialRows.push({ label: 'ค่าจัดส่งเก็บแยก', val: s.shippingFee, cls: 'text-slate-600' });
+        }
+        specialRows.push({ label: 'ยอดสุทธิที่ลูกค้าต้องชำระ', val: c.finalPayable, cls: 'bg-slate-900 text-white font-bold' });
+
+        const all = [...rows, ...specialRows];
+        $('breakdown-tbody').innerHTML = all.map(r => `
+          <tr class="${r.cls || ''}">
+            <td class="py-2 px-4">${r.label}</td>
+            <td class="py-2 px-4 text-right">${fmt(r.val)}</td>
+            ${showUnit ? `<td class="py-2 px-4 text-right">${fmt(r.val / s.qty)}</td>` : ''}
+          </tr>
+        `).join('');
+      }
+
+      function renderCompareTable(s) {
+        const paybacks = [50, 300, 500, 1000];
+        const labors = [50, 100];
+        const timeStr = `${s.printHours} ชม.${s.printMinutes > 0 ? ` ${s.printMinutes} นาที` : ''}`;
+        $('compare-summary').textContent = `${s.jobName} · ${s.gramsTotal} ก. · ${timeStr} · Markup ${s.markupPct}%`;
+
+        let html = '';
+        paybacks.forEach(pb => {
+          labors.forEach(lb => {
+            const c1 = calculate({ ...s, paybackHr: pb, laborRate: lb, spoolWeightG: 1000 });
+            const c2 = calculate({ ...s, paybackHr: pb, laborRate: lb, spoolWeightG: 500 });
+            const matchBase = (s.paybackHr === pb && s.laborRate === lb);
+            const hl1 = matchBase && s.spoolWeightG === 1000 ? 'bg-indigo-100/80 font-bold text-indigo-900' : '';
+            const hl2 = matchBase && s.spoolWeightG === 500 ? 'bg-amber-100/80 font-bold text-amber-900' : '';
+            const rowCls = matchBase ? 'bg-indigo-50/40' : 'hover:bg-slate-50';
+            html += `
+              <tr class="${rowCls}">
+                <td class="py-2.5 px-3 font-medium">${pb.toLocaleString()} ชม.</td>
+                <td class="py-2.5 px-3">${lb} บ./ชม.</td>
+                <td class="py-2.5 px-3 text-right ${hl1}">${fmt(c1.fullCost)} ฿</td>
+                <td class="py-2.5 px-3 text-right ${hl1} font-semibold text-indigo-700">${fmt(c1.netSelling)} ฿</td>
+                <td class="py-2.5 px-3 text-right ${hl2}">${fmt(c2.fullCost)} ฿</td>
+                <td class="py-2.5 px-3 text-right ${hl2} font-semibold text-amber-800">${fmt(c2.netSelling)} ฿</td>
+              </tr>
+            `;
+          });
+        });
+        $('compare-tbody').innerHTML = html;
+      }
+
+      function highlightActivePreset(selector, attr, val) {
+        document.querySelectorAll(selector).forEach(btn => {
+          const isMatch = String(btn.dataset[attr]) === String(val);
+          btn.classList.toggle('bg-indigo-50', isMatch);
+          btn.classList.toggle('text-indigo-700', isMatch);
+          btn.classList.toggle('border-indigo-300', isMatch);
+          btn.classList.toggle('border-indigo-200', isMatch);
+          btn.classList.toggle('bg-slate-50', !isMatch);
+          btn.classList.toggle('text-slate-600', !isMatch);
+          btn.classList.toggle('border-slate-200', !isMatch);
+        });
+      }
+
+      function updateAll() {
+        const s = readState();
+        const c = calculate(s);
+
+        // Update inline calculated labels
+        $('filRateDisplay').textContent = fmt(c.filRate);
+        $('depRateDisplay').textContent = fmt(c.depRatePerHr);
+        $('paybackRunsDisplay').textContent = c.paybackRuns > 0 ? `${fmtPct(c.paybackRuns)} รอบ` : '-';
+        $('totalMachHrDisplay').textContent = fmt(c.totalMachHr);
+
+        // Amber warning for fast payback (< 150 hr)
+        const showPbWarn = s.paybackHr > 0 && s.paybackHr < 150;
+        $('payback-warning').classList.toggle('hidden', !showPbWarn);
+        if (showPbWarn) $('payback-warn-rate').textContent = fmt(c.depRatePerHr);
+
+        // Min order alert
+        const belowMin = c.netSelling < s.minOrderAlert;
+        $('alert-min-order').classList.toggle('hidden', !belowMin);
+        $('alert-min-val').textContent = fmt(s.minOrderAlert);
+
+        // KPIs
+        $('kpi-fullcost').textContent = `${fmt(c.fullCost)} ฿`;
+        $('kpi-netselling').textContent = `${fmt(c.netSelling)} ฿`;
+        $('kpi-final').textContent = `${fmt(c.finalPayable)} ฿`;
+        $('kpi-profit').textContent = `${fmt(c.profit)} ฿`;
+        $('kpi-margin').textContent = `มาร์จิน ${fmtPct(c.grossMarginPct)}%`;
+
+        if (s.qty > 1) {
+          $('kpi-fullcost-unit').textContent = `ต่อชิ้น: ${fmt(c.fullCost / s.qty)} ฿`;
+          $('kpi-fullcost-unit').classList.remove('hidden');
+          $('kpi-netselling-unit').textContent = `ต่อชิ้น: ${fmt(c.netSelling / s.qty)} ฿`;
+          $('kpi-netselling-unit').classList.remove('hidden');
+          $('kpi-final-unit').textContent = `ต่อชิ้น: ${fmt(c.finalPayable / s.qty)} ฿ (${s.qty} ชิ้น)`;
+        } else {
+          $('kpi-fullcost-unit').classList.add('hidden');
+          $('kpi-netselling-unit').classList.add('hidden');
+          $('kpi-final-unit').textContent = 'รวม GP / VAT / ค่าส่ง';
+        }
+
+        // Print Header
+        $('print-job-name').textContent = s.jobName;
+        $('print-material').textContent = s.material;
+        $('print-grams').textContent = `${s.gramsTotal} ก.`;
+        $('print-time').textContent = `${s.printHours} ชม. ${s.printMinutes} นาที`;
+        $('print-qty').textContent = `${s.qty} ชิ้น`;
+
+        // Active presets styling
+        highlightActivePreset('.preset-spool', 'spool', s.spoolWeightG);
+        highlightActivePreset('.preset-payback', 'payback', s.paybackHr);
+        highlightActivePreset('.preset-labor', 'labor', s.laborRate);
+        highlightActivePreset('.preset-gp', 'gp', s.gpPct);
+
+        renderChart(c);
+        renderBreakdown(s, c);
+        renderCompareTable(s);
+      }
+
+      // History (localStorage)
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveHistory(items) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        } catch (e) {
+          showToast('ไม่สามารถบันทึกข้อมูลในเบราว์เซอร์ได้');
+        }
+      }
+
+      function renderHistory() {
+        const items = loadHistory();
+        $('history-badge').textContent = items.length;
+        $('history-empty').classList.toggle('hidden', items.length > 0);
+        if (items.length === 0) {
+          $('history-list').innerHTML = '';
+          $('history-sum-bar').classList.add('hidden');
+          return;
+        }
+
+        $('history-list').innerHTML = items.map((item, idx) => `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-indigo-200 transition">
+            <div class="flex items-start gap-3">
+              <input type="checkbox" data-idx="${idx}" class="hist-check mt-1 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+              <div>
+                <div class="font-bold text-slate-900 text-sm">${item.state.jobName} <span class="text-xs font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full ml-1">${item.state.material}</span></div>
+                <div class="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  ${item.state.gramsTotal} ก. · ${item.state.printHours} ชม. ${item.state.printMinutes} น. · ${item.state.qty} ชิ้น · บันทึกเมื่อ ${item.date}
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 ml-auto">
+              <div class="text-right tabular-nums">
+                <div class="text-sm font-bold text-slate-900">${fmt(item.finalPayable)} ฿</div>
+                <div class="text-[11px] text-slate-500">คุ้มทุน ${fmt(item.fullCost)} ฿</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button type="button" data-load="${idx}" class="hist-load px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 transition">โหลดแก้</button>
+                <button type="button" data-del="${idx}" class="hist-del px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 transition">ลบ</button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        // Bind events
+        document.querySelectorAll('.hist-check').forEach(cb => cb.addEventListener('change', updateHistorySum));
+        document.querySelectorAll('.hist-load').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const list = loadHistory();
+            const target = list[Number(btn.dataset.load)];
+            if (target && target.state) {
+              applyState(target.state);
+              switchTab('tab-calc');
+              showToast('โหลดรายการกลับมาแก้ไขแล้ว');
+            }
+          });
+        });
+        document.querySelectorAll('.hist-del').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const list = loadHistory();
+            list.splice(Number(btn.dataset.del), 1);
+            saveHistory(list);
+            renderHistory();
+            showToast('ลบรายการแล้ว');
+          });
+        });
+        updateHistorySum();
+      }
+
+      function updateHistorySum() {
+        const items = loadHistory();
+        const checked = Array.from(document.querySelectorAll('.hist-check:checked')).map(cb => Number(cb.dataset.idx));
+        const bar = $('history-sum-bar');
+        if (checked.length === 0) {
+          bar.classList.add('hidden');
+          return;
+        }
+        const total = checked.reduce((acc, idx) => acc + (items[idx]?.finalPayable || 0), 0);
+        $('selected-count').textContent = checked.length;
+        $('selected-total').textContent = `${fmt(total)} ฿`;
+        bar.classList.remove('hidden');
+      }
+
+      function copyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('คัดลอกข้อความเรียบร้อยแล้ว');
+        } catch (e) {
+          showToast('คัดลอกไม่สำเร็จ กรุณาลองอีกครั้ง');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function switchTab(tabId) {
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== tabId));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === tabId;
+          b.classList.toggle('border-indigo-600', active);
+          b.classList.toggle('text-indigo-700', active);
+          b.classList.toggle('font-semibold', active);
+          b.classList.toggle('border-transparent', !active);
+          b.classList.toggle('text-slate-600', !active);
+          b.classList.toggle('font-medium', !active);
+        });
+      }
+
+      // Wire events
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', () => {
+          if (el.id === 'markupSlider') $('markupPct').value = el.value;
+          if (el.id === 'markupPct') $('markupSlider').value = Math.min(200, num(el.value, 0));
+          updateAll();
+        });
+        el.addEventListener('change', updateAll);
+      });
+
+      document.querySelectorAll('.preset-job').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = JOB_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          $('jobName').value = p.name;
+          $('gramsTotal').value = p.grams;
+          $('printHours').value = p.hr;
+          $('printMinutes').value = p.min;
+          document.querySelectorAll('.preset-job').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('bg-indigo-50', act);
+            b.classList.toggle('text-indigo-700', act);
+            b.classList.toggle('border-indigo-300', act);
+            b.classList.toggle('bg-slate-50', !act);
+            b.classList.toggle('border-slate-200', !act);
+          });
+          updateAll();
+        });
+      });
+
+      document.querySelectorAll('.preset-spool').forEach(btn => {
+        btn.addEventListener('click', () => { $('spoolWeightG').value = btn.dataset.spool; updateAll(); });
+      });
+      document.querySelectorAll('.preset-payback').forEach(btn => {
+        btn.addEventListener('click', () => { $('paybackHr').value = btn.dataset.payback; updateAll(); });
+      });
+      document.querySelectorAll('.preset-labor').forEach(btn => {
+        btn.addEventListener('click', () => { $('laborRate').value = btn.dataset.labor; updateAll(); });
+      });
+      document.querySelectorAll('.preset-gp').forEach(btn => {
+        btn.addEventListener('click', () => { $('gpPct').value = btn.dataset.gp; updateAll(); });
+      });
+
+      $('toggle-extras-panel').addEventListener('click', () => {
+        const body = $('extras-body');
+        body.classList.toggle('hidden');
+        $('extras-chevron').classList.toggle('rotate-180');
+      });
+
+      $('btn-reset').addEventListener('click', () => {
+        applyState(DEFAULTS);
+        showToast('คืนค่าเริ่มต้นเรียบร้อยแล้ว');
+      });
+
+      $('btn-print').addEventListener('click', () => {
+        window.print();
+      });
+
+      $('btn-save-history').addEventListener('click', () => {
+        const s = readState();
+        const c = calculate(s);
+        const list = loadHistory();
+        const now = new Date();
+        const dateStr = now.toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+        list.unshift({ state: s, fullCost: c.fullCost, netSelling: c.netSelling, finalPayable: c.finalPayable, date: dateStr });
+        saveHistory(list);
+        renderHistory();
+        showToast('บันทึกเข้าประวัติใบเสนอราคาแล้ว');
+      });
+
+      $('btn-copy-line').addEventListener('click', () => {
+        const s = readState();
+        const c = calculate(s);
+        const timeStr = `${s.printHours} ชม.${s.printMinutes > 0 ? ` ${s.printMinutes} นาที` : ''}`;
+        const unitLine = s.qty > 1 ? `\n• ราคาเฉลี่ยต่อชิ้น: ${fmt(c.finalPayable / s.qty)} บาท` : '';
+        const text = [
+          `สรุปประเมินราคารับพิมพ์ 3D`,
+          `• ชิ้นงาน: ${s.jobName}`,
+          `• วัสดุ: ${s.material}`,
+          `• จำนวน: ${s.qty} ชิ้น`,
+          `• น้ำหนักเส้นรวม: ${s.gramsTotal} กรัม`,
+          `• เวลาพิมพ์: ${timeStr}`,
+          `• ยอดสุทธิที่ชำระ: ${fmt(c.finalPayable)} บาท${unitLine}`,
+          s.includeVat ? `(รวม VAT 7% แล้ว)` : `(ราคายังไม่รวม VAT)`,
+          `หมายเหตุ: ราคาประมาณการเบื้องต้น อาจปรับเปลี่ยนตามไฟล์งานจริง`
+        ].join('\n');
+        copyText(text);
+      });
+
+      $('btn-clear-history').addEventListener('click', () => {
+        saveHistory([]);
+        renderHistory();
+        showToast('ล้างประวัติทั้งหมดแล้ว');
+      });
+
+      $('btn-copy-selected').addEventListener('click', () => {
+        const items = loadHistory();
+        const checked = Array.from(document.querySelectorAll('.hist-check:checked')).map(cb => Number(cb.dataset.idx));
+        if (checked.length === 0) return;
+        const total = checked.reduce((acc, idx) => acc + (items[idx]?.finalPayable || 0), 0);
+        const lines = checked.map((idx, i) => `${i + 1}. ${items[idx].state.jobName} (${items[idx].state.material}, ${items[idx].state.qty} ชิ้น) = ${fmt(items[idx].finalPayable)} บาท`);
+        const text = `รวมใบเสนอราคา 3D (${checked.length} รายการ)\n${lines.join('\n')}\n------------------\nยอดสุทธิรวม: ${fmt(total)} บาท`;
+        copyText(text);
+      });
+
+      // Init
+      updateAll();
+      renderHistory();
+    })();
+  </script>
+</body>
+</html>
