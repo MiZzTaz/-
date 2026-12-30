@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เครื่องคำนวณราคารับพิมพ์ 3D (STL / 3MF)</title>
+  <!-- Google Fonts: Noto Sans Thai + Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip for 3MF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans Thai"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              indigo: '#4f46e5',
+              teal: '#0d9488',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+    }
+    canvas#preview3d {
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas#preview3d:active { cursor: grabbing; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .print-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; }
+      #tab-calc { display: block !important; }
+      #tab-matrix, #tab-history { display: none !important; }
+      @page { margin: 12mm; }
+    }
+    .print-only { display: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-xl border border-slate-700">
+      <svg id="toast-icon" class="w-4 h-4 text-teal-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toast-msg">ดำเนินการเรียบร้อย</span>
+    </div>
+  </div>
+
+  <!-- Top Navbar -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-500 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">เครื่องคำนวณราคารับพิมพ์ 3D (STL / 3MF)</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500">Modern SaaS Cost Estimator · ประมวลผลไฟล์บนเบราว์เซอร์ 100%</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-copy-line" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+          คัดลอกสรุปส่ง LINE
+        </button>
+        <button id="btn-print" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" /></svg>
+          พิมพ์ PDF
+        </button>
+        <button id="btn-reset-all" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium transition">
+          รีเซ็ตค่าเริ่มต้น
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100">
+      <button type="button" data-tab="tab-calc" class="main-tab whitespace-nowrap px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-700 transition">
+        1. คำนวณราคา &amp; โมเดล 3D
+      </button>
+      <button type="button" data-tab="tab-matrix" class="main-tab whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+        2. ตารางเปรียบเทียบ (Matrix)
+      </button>
+      <button type="button" data-tab="tab-history" class="main-tab whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+        3. ประวัติใบเสนอราคา <span id="hist-badge" class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-indigo-100 text-indigo-700 tabular-nums">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+
+    <!-- Print-only Header -->
+    <div class="print-only mb-5 pb-3 border-b-2 border-slate-900">
+      <div class="flex items-start justify-between">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">ใบสรุปประเมินราคารับพิมพ์ 3 มิติ</h1>
+          <p class="text-xs text-slate-600 mt-0.5">เอกสารสำหรับใช้ภายในร้าน / แนบเสนอราคาเบื้องต้น</p>
+        </div>
+        <div class="text-right text-xs text-slate-700 tabular-nums">
+          <div>วันที่: <strong id="print-date">-</strong></div>
+          <div>วัสดุ: <strong id="print-mat">ASA</strong></div>
+        </div>
+      </div>
+      <div class="mt-2 text-sm text-slate-800 flex flex-wrap gap-x-6 gap-y-1 tabular-nums">
+        <span>ชื่องาน/ลูกค้า: <strong id="print-job">-</strong></span>
+        <span>น้ำหนักรวม: <strong id="print-g">100 ก.</strong></span>
+        <span>เวลาพิมพ์รวม: <strong id="print-hr">4.0 ชม.</strong></span>
+        <span>จำนวน: <strong id="print-qty">1 ชิ้น</strong></span>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         TAB 1: CALCULATOR & 3D MODEL
+    ========================================================== -->
+    <section id="tab-calc" class="tab-panel space-y-5">
+
+      <!-- STL/3MF Dropzone & 3D Viewer Card -->
+      <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center">A</span>
+              ลากวางไฟล์ STL / 3MF และตัวอย่างโมเดล 3D
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">รองรับ Binary/ASCII STL และ 3MF หลายไฟล์พร้อมกัน · คำนวณบนเบราว์เซอร์ 100% ไม่อัปโหลดขึ้นเซิร์ฟเวอร์</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-test-cube" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
+              ทดสอบด้วยกล่อง 50×50×50 มม.
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Left: Dropzone, Files, Slicer Params -->
+          <div class="lg:col-span-7 space-y-3">
+            <div id="dropzone" class="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30 transition p-5 text-center cursor-pointer">
+              <input id="fileInput" type="file" accept=".stl,.3mf" multiple class="hidden" />
+              <div class="w-11 h-11 rounded-2xl bg-white border border-slate-200 shadow-sm mx-auto flex items-center justify-center text-indigo-600 mb-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+              </div>
+              <p class="text-sm font-semibold text-slate-800">ลากไฟล์ <span class="text-indigo-600">.STL</span> หรือ <span class="text-teal-600">.3MF</span> มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">รองรับการเลือกหลายไฟล์พร้อมกันเพื่อรวมราคาในรอบเดียว</p>
+            </div>
+
+            <div id="file-alert" class="hidden rounded-xl border px-3.5 py-2 text-xs"></div>
+
+            <!-- File List -->
+            <div id="file-list" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
+
+            <!-- Slicer Conversion Parameters -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold text-slate-800">พารามิเตอร์แปลงปริมาตร → น้ำหนัก &amp; เวลา</span>
+                  <div class="inline-flex rounded-lg border border-slate-300 bg-white overflow-hidden text-[11px]">
+                    <button type="button" data-unit="mm" class="unit-btn px-2 py-0.5 font-semibold bg-indigo-600 text-white">mm</button>
+                    <button type="button" data-unit="cm" class="unit-btn px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-100">cm</button>
+                    <button type="button" data-unit="inch" class="unit-btn px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-100">inch</button>
+                  </div>
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                  <input id="autoSyncFiles" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600" />
+                  อัปเดตกรัม/ชม. อัตโนมัติ
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div>
+                  <label class="block text-slate-600 mb-0.5">ผนัง (2–6 รอบ)</label>
+                  <input id="paramWalls" type="number" min="2" max="6" step="1" value="3" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-slate-600 mb-0.5">Infill: <strong id="lbl-infill" class="tabular-nums text-indigo-700">20%</strong></label>
+                  <input id="paramInfill" type="range" min="10" max="100" step="5" value="20" class="w-full accent-indigo-600 mt-1" />
+                </div>
+                <div>
+                  <label class="block text-slate-600 mb-0.5">Support/Brim: <strong id="lbl-support" class="tabular-nums text-indigo-700">10%</strong></label>
+                  <input id="paramSupport" type="range" min="0" max="40" step="5" value="10" class="w-full accent-indigo-600 mt-1" />
+                </div>
+                <div>
+                  <label class="block text-slate-600 mb-0.5">ความเร็ว (cm³/ชม.)</label>
+                  <div class="flex items-center gap-1">
+                    <input id="paramFlow" type="number" min="1" max="60" step="1" value="12" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums" />
+                    <button id="btn-flow-12" type="button" class="px-1.5 py-1.5 rounded-lg text-[10px] font-bold bg-indigo-600 text-white shrink-0">12</button>
+                    <button id="btn-flow-22" type="button" class="px-1.5 py-1.5 rounded-lg text-[10px] font-bold bg-white border border-slate-300 text-slate-700 shrink-0">22</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80 text-[11px]">
+                <span id="est-readout" class="text-slate-600 tabular-nums">ยังไม่มีไฟล์ — กด "ทดสอบด้วยกล่อง 50×50×50 มม." เพื่อทดลอง</span>
+                <button id="btn-apply-est" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold transition">นำค่าไปกรอกในฟอร์ม</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: 3D Preview Canvas -->
+          <div class="lg:col-span-5 flex flex-col">
+            <div class="flex-1 min-h-[260px] rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col">
+              <div class="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-xs text-slate-300">
+                <span id="preview-title" class="font-medium truncate">ตัวอย่าง 3D (ลากหมุน / ซูม)</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button id="btn-zoom-in" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold">+</button>
+                  <button id="btn-zoom-out" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold">−</button>
+                  <button id="btn-view-reset" type="button" class="px-2 h-6 rounded bg-slate-800 hover:bg-slate-700 text-[11px]">Reset</button>
+                </div>
+              </div>
+              <div class="relative flex-1 min-h-[210px]">
+                <canvas id="preview3d" class="w-full h-full block"></canvas>
+                <div id="preview-empty" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs pointer-events-none">
+                  <svg class="w-10 h-10 mb-1.5 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+                  </svg>
+                  ลากไฟล์ .STL / .3MF เพื่อแสดงโมเดล
+                </div>
+              </div>
+              <div id="preview-dims" class="px-3 py-1.5 bg-slate-950/70 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
+                <span>W×D×H: —</span>
+                <span>สามเหลี่ยม: —</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards (5) -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
+          <div class="text-xs font-medium text-slate-500">จุดคุ้มทุนรวม (0%)</div>
+          <div id="kpi-full" class="mt-1 text-xl font-bold text-slate-900 tabular-nums">147.46 ฿</div>
+          <div id="kpi-direct" class="text-[11px] text-slate-400 tabular-nums mt-0.5">ต้นทุนตรง 44.75 ฿</div>
+        </div>
+        <div class="print-card bg-white rounded-2xl border-2 border-indigo-200 shadow-sm p-3.5">
+          <div class="text-xs font-medium text-indigo-700">ราคาขายก่อน GP/VAT</div>
+          <div id="kpi-sell" class="mt-1 text-xl font-bold text-indigo-700 tabular-nums">221.19 ฿</div>
+          <div id="kpi-sell-sub" class="text-[11px] text-slate-500 tabular-nums mt-0.5">Markup 50%</div>
+        </div>
+        <div class="print-card bg-white rounded-2xl border border-teal-200 shadow-sm p-3.5">
+          <div class="text-xs font-medium text-teal-700">กำไรสุทธิ &amp; Margin %</div>
+          <div id="kpi-profit" class="mt-1 text-xl font-bold text-teal-600 tabular-nums">73.73 ฿</div>
+          <div id="kpi-margin" class="text-[11px] font-semibold text-teal-700 tabular-nums mt-0.5">Margin 33.3%</div>
+        </div>
+        <div class="print-card bg-slate-900 rounded-2xl border border-slate-800 shadow-sm p-3.5 text-white">
+          <div class="text-xs font-medium text-slate-300">ราคาตั้งขายรวม GP/VAT</div>
+          <div id="kpi-final" class="mt-1 text-xl font-bold text-white tabular-nums">221.19 ฿</div>
+          <div id="kpi-final-sub" class="text-[11px] text-slate-300 tabular-nums mt-0.5">GP 0% · ไม่รวม VAT</div>
+        </div>
+        <div class="print-card col-span-2 sm:col-span-1 bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5">
+          <div class="text-xs font-medium text-slate-500">ราคาต่อชิ้น (เฉลี่ย)</div>
+          <div id="kpi-unit" class="mt-1 text-xl font-bold text-slate-900 tabular-nums">221.19 ฿</div>
+          <div id="kpi-unit-sub" class="text-[11px] text-slate-400 tabular-nums mt-0.5">จำนวน 1 ชิ้น</div>
+        </div>
+      </div>
+
+      <!-- Form + Right Breakdown/Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left Form -->
+        <div class="no-print lg:col-span-5 space-y-4">
+          <!-- Material Presets -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Presets วัสดุเริ่มต้น (แก้ไขได้ทุกช่อง)</h3>
+              <button id="btn-save-hist" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">+ บันทึกประวัติ</button>
+            </div>
+            <div id="mat-cards" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+            <div class="grid grid-cols-2 gap-2.5 text-xs pt-1 border-t border-slate-100">
+              <div class="col-span-2">
+                <label class="block text-slate-600 mb-0.5">ชื่อวัสดุ / ป้ายระบุ</label>
+                <input id="matName" type="text" value="ASA" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">ราคาม้วน (บาท)</label>
+                <input id="spoolPrice" type="number" min="0" step="10" value="400" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-0.5">
+                  <label class="text-slate-600">ขนาดม้วน (ก.)</label>
+                  <div class="flex gap-1">
+                    <button type="button" data-spool="1000" class="spool-btn px-1.5 rounded bg-indigo-600 text-white text-[10px]">1กก.</button>
+                    <button type="button" data-spool="500" class="spool-btn px-1.5 rounded bg-slate-100 text-slate-600 text-[10px]">500ก.</button>
+                  </div>
+                </div>
+                <input id="spoolWeightG" type="number" min="1" step="50" value="1000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">ความหนาแน่น (g/cm³)</label>
+                <input id="density" type="number" min="0.5" max="3" step="0.01" value="1.07" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">สำรองงานเสีย (%)</label>
+                <input id="failPct" type="number" min="0" max="100" step="1" value="15" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">กำลังไฟพิมพ์ (W)</label>
+                <input id="printW" type="number" min="0" step="10" value="200" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">อุ่นตู้ (นาที) / วัตต์ (W)</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <input id="preheatMin" type="number" min="0" step="5" value="30" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" title="นาที" />
+                  <input id="preheatW" type="number" min="0" step="10" value="300" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" title="วัตต์" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Job Override & Qty -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs">
+            <h3 class="text-sm font-bold text-slate-900">ข้อมูลงาน (แก้ไขทับด้วยค่าจริงจาก Slicer ได้)</h3>
+            <div>
+              <label class="block text-slate-600 mb-0.5">ชื่องาน / ลูกค้า</label>
+              <input id="jobName" type="text" value="ฝาครอบฐาน (ตัวอย่าง)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-slate-600 mb-0.5">น้ำหนักรวม (ก.)</label>
+                <input id="totalGrams" type="number" min="0" step="1" value="100" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">เวลาพิมพ์ (ชม.)</label>
+                <input id="totalPrintHr" type="number" min="0" step="0.1" value="4" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">จำนวน (ชิ้น)</label>
+                <input id="totalQty" type="number" min="1" step="1" value="1" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm tabular-nums" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Cost Settings -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs">
+            <h3 class="text-sm font-bold text-slate-900">ต้นทุนเครื่อง ค่าแรง &amp; ค่าเพิ่มเติม</h3>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-slate-600 mb-0.5">ค่าไฟ (บ./kWh)</label>
+                <input id="elecRate" type="number" min="0" step="0.1" value="5" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">ราคาเครื่อง (บ.)</label>
+                <input id="machinePrice" type="number" min="0" step="100" value="4000" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">เป้าคืนทุน (ชม.)</label>
+                <input id="paybackHr" type="number" min="1" step="50" value="500" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1">
+              <button type="button" data-pb="50" class="pb-btn px-2 py-0.5 rounded border border-slate-200 bg-slate-50">50 ชม.</button>
+              <button type="button" data-pb="300" class="pb-btn px-2 py-0.5 rounded border border-slate-200 bg-slate-50">300 ชม.</button>
+              <button type="button" data-pb="500" class="pb-btn px-2 py-0.5 rounded border border-indigo-600 bg-indigo-600 text-white">500 ชม.</button>
+              <button type="button" data-pb="1000" class="pb-btn px-2 py-0.5 rounded border border-slate-200 bg-slate-50">1,000 ชม.</button>
+              <button type="button" data-pb="2000" class="pb-btn px-2 py-0.5 rounded border border-slate-200 bg-slate-50">2,000 ชม.</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-slate-600 mb-0.5">ค่าแรง (บ./ชม.)</label>
+                <input id="laborRate" type="number" min="0" step="10" value="50" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">เวลาทำจริง (นาที)</label>
+                <input id="laborMin" type="number" min="0" step="5" value="30" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">QC ชิ้นถัดไป (บ.)</label>
+                <input id="extraLaborPerPc" type="number" min="0" step="1" value="5" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-800">
+                  <input id="includeExtras" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600" /> รวมค่าเพิ่มเติมทั้งหมด
+                </label>
+              </div>
+              <div id="extras-fields" class="space-y-2 pl-1">
+                <div class="flex items-center justify-between">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="useDryer" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600" /> ค่าอบเส้น (บ./รอบ)</label>
+                  <input id="dryerCost" type="number" min="0" step="0.5" value="1.5" class="w-20 px-2 py-1 rounded border border-slate-300 text-right tabular-nums" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-700">ซ่อมบำรุง/อะไหล่ (บ./ชม. ครองเครื่อง)</span>
+                  <input id="maintPerHr" type="number" min="0" step="0.5" value="3" class="w-20 px-2 py-1 rounded border border-slate-300 text-right tabular-nums" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="usePack" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600" /> กล่องและแพ็กกิ้ง (บ./ออเดอร์)</label>
+                  <input id="packCost" type="number" min="0" step="1" value="20" class="w-20 px-2 py-1 rounded border border-slate-300 text-right tabular-nums" />
+                </div>
+                <label class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                  <span>คิดค่าแพ็กตามจริง (ไม่บวก Markup)</span>
+                  <input id="packPassThrough" type="checkbox" class="w-3.5 h-3.5 rounded text-indigo-600" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Markup, GP, VAT, Shipping -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs">
+            <h3 class="text-sm font-bold text-slate-900">กำไร ช่องทางขาย &amp; ภาษี</h3>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-600">Markup (%)</span>
+                <span class="tabular-nums"><strong id="lbl-markup" class="text-indigo-700">50%</strong> · Margin <strong id="lbl-margin" class="text-teal-700">33.3%</strong></span>
+              </div>
+              <input id="markup" type="range" min="0" max="200" step="5" value="50" class="w-full accent-indigo-600" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-slate-600 mb-0.5">GP แพลตฟอร์ม (%)</label>
+                <input id="gpPct" type="number" min="0" max="90" step="1" value="0" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">ค่าส่งแยก (บ.)</label>
+                <input id="shipping" type="number" min="0" step="5" value="0" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-slate-600 mb-0.5">ขั้นต่ำ (0 = ปิด)</label>
+                <input id="minOrder" type="number" min="0" step="10" value="0" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 tabular-nums" />
+              </div>
+            </div>
+            <label class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 cursor-pointer">
+              <span class="font-medium text-slate-700">รวม VAT 7% (× 1.07)</span>
+              <input id="useVat" type="checkbox" class="w-4 h-4 rounded text-indigo-600" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Right: Charts & Breakdown Table -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="print-card grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+              <h3 class="text-sm font-bold text-slate-900 mb-2">สัดส่วนราคาขาย (Doughnut)</h3>
+              <div class="h-52 relative"><canvas id="doughnutChart"></canvas></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+              <h3 class="text-sm font-bold text-slate-900 mb-2">องค์ประกอบต้นทุนและกำไร (Stacked Bar)</h3>
+              <div class="h-52 relative"><canvas id="stackedBarChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">รายละเอียดต้นทุนและราคาทั้งหมด</h3>
+              <span id="mach-hr-badge" class="text-xs font-medium text-slate-600 tabular-nums">ครองเครื่อง 4.50 ชม.</span>
+            </div>
+            <table class="w-full text-xs sm:text-sm tabular-nums">
+              <tbody id="breakdown-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+
+          <div class="no-print rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 leading-relaxed">
+            <strong>หมายเหตุสำคัญ:</strong> ค่าน้ำหนักและเวลาจากไฟล์ STL / 3MF เป็น <strong>ค่าประมาณการเบื้องต้น</strong> ควรตรวจสอบกับโปรแกรม Slicer จริง (Bambu Studio / OrcaSlicer / PrusaSlicer / Cura) อีกครั้งก่อนยืนยันราคาสุดท้ายและก่อนส่งพิมพ์จริง · ไฟล์ที่อัปโหลดประมวลผลบนเบราว์เซอร์ของคุณ 100% ไม่อัปโหลดขึ้นเซิร์ฟเวอร์ใด ๆ
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         TAB 2: MATRIX COMPARISON
+    ========================================================== -->
+    <section id="tab-matrix" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">ตารางเปรียบเทียบ 4 วัสดุ (ASA 400 / PLA 200 / PLA+ 250 / PETG 300)</h2>
+            <p class="text-xs text-slate-500 mt-0.5 tabular-nums">คำนวณตามน้ำหนัก <strong id="mx-g">100 ก.</strong> และเวลาพิมพ์ <strong id="mx-hr">4.0 ชม.</strong> ปัจจุบัน</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="inline-flex rounded-lg border border-slate-300 bg-slate-50 overflow-hidden">
+              <button type="button" data-mxspool="1000" class="mx-spool-btn px-3 py-1.5 font-semibold bg-indigo-600 text-white">ม้วน 1 กก.</button>
+              <button type="button" data-mxspool="500" class="mx-spool-btn px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100">ม้วน 500 ก.</button>
+            </div>
+            <div class="inline-flex rounded-lg border border-slate-300 bg-slate-50 overflow-hidden">
+              <button type="button" data-mxlabor="50" class="mx-labor-btn px-3 py-1.5 font-semibold bg-teal-600 text-white">ค่าแรง 50 บ./ชม.</button>
+              <button type="button" data-mxlabor="100" class="mx-labor-btn px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100">ค่าแรง 100 บ./ชม.</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="h-72 relative w-full"><canvas id="matrixChart"></canvas></div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm tabular-nums border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="text-left py-2.5 px-3 font-semibold">วัสดุ (ราคา/กก.)</th>
+                <th class="text-right py-2.5 px-3 font-semibold">300 ชม. (คุ้มทุน / ขาย)</th>
+                <th class="text-right py-2.5 px-3 font-semibold">500 ชม. (คุ้มทุน / ขาย)</th>
+                <th class="text-right py-2.5 px-3 font-semibold">1,000 ชม. (คุ้มทุน / ขาย)</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         TAB 3: HISTORY & CSV EXPORT
+    ========================================================== -->
+    <section id="tab-history" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">ประวัติใบเสนอราคา (บันทึกในเครื่อง)</h2>
+            <p class="text-xs text-slate-500">ค้นหา โหลดกลับมาแก้ไข ลบรายการ หรือ Export เป็น CSV เปิดใน Excel ได้ทันที</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="hist-search" type="text" placeholder="ค้นหาชื่องาน / วัสดุ..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold transition">Export CSV</button>
+            <button id="btn-clear-hist" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-medium transition">ล้างทั้งหมด</button>
+          </div>
+        </div>
+        <div id="hist-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      const HIST_KEY = 'saas_3dcalc_history_v1';
+      const MAT_KEY = 'saas_3dcalc_materials_v1';
+
+      const DEFAULT_MATERIALS = {
+        ASA: { id: 'ASA', name: 'ASA', desc: 'ภายนอก/คอนโซล', spoolPrice: 400, spoolWeightG: 1000, density: 1.07, printW: 200, preheatMin: 30, preheatW: 300, failPct: 15, useDryer: true, dryerCost: 1.5 },
+        PLA: { id: 'PLA', name: 'PLA', desc: 'Test fit/โมเดล', spoolPrice: 200, spoolWeightG: 1000, density: 1.24, printW: 120, preheatMin: 0, preheatW: 0, failPct: 5, useDryer: false, dryerCost: 1.5 },
+        'PLA+': { id: 'PLA+', name: 'PLA+', desc: 'ภายในไม่โดนแดดจัด', spoolPrice: 250, spoolWeightG: 1000, density: 1.24, printW: 120, preheatMin: 0, preheatW: 0, failPct: 5, useDryer: false, dryerCost: 1.5 },
+        PETG: { id: 'PETG', name: 'PETG', desc: 'ขายึดทั่วไป/อับแดด', spoolPrice: 300, spoolWeightG: 1000, density: 1.27, printW: 150, preheatMin: 5, preheatW: 200, failPct: 10, useDryer: true, dryerCost: 1.5 },
+        CUSTOM: { id: 'CUSTOM', name: 'กำหนดเอง', desc: 'ตั้งค่าอิสระ', spoolPrice: 350, spoolWeightG: 1000, density: 1.15, printW: 160, preheatMin: 15, preheatW: 200, failPct: 10, useDryer: false, dryerCost: 1.5 },
+      };
+
+      let materials = loadMaterials();
+      let activeMatId = 'ASA';
+      let uploadedFiles = [];
+      let stlUnit = 'mm';
+      let mxSpoolG = 1000;
+      let mxLabor = 50;
+      let doughnutChart = null, stackedBarChart = null, matrixChart = null;
+      let toastTimer = null;
+
+      // 3D Preview state
+      let rotX = 0.55, rotY = -0.65, zoom = 1.0, dragging = false, lx = 0, ly = 0;
+
+      const $ = (id) => document.getElementById(id);
+      const num = (v, fb = 0) => { const n = parseFloat(v); return Number.isFinite(n) && n >= 0 ? n : fb; };
+      const fmt = (n) => Number.isFinite(n) ? n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
+
+      function toast(msg, isErr = false) {
+        $('toast-msg').textContent = msg;
+        $('toast-icon').className = isErr ? 'w-4 h-4 text-rose-400 shrink-0' : 'w-4 h-4 text-teal-400 shrink-0';
+        $('toast').classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 2600);
+      }
+
+      function loadMaterials() {
+        try {
+          const raw = localStorage.getItem(MAT_KEY);
+          return raw ? { ...JSON.parse(JSON.stringify(DEFAULT_MATERIALS)), ...JSON.parse(raw) } : JSON.parse(JSON.stringify(DEFAULT_MATERIALS));
+        } catch { return JSON.parse(JSON.stringify(DEFAULT_MATERIALS)); }
+      }
+      function saveMaterials() { try { localStorage.setItem(MAT_KEY, JSON.stringify(materials)); } catch {} }
+
+      function renderMatCards() {
+        $('mat-cards').innerHTML = Object.values(materials).map(m => {
+          const act = m.id === activeMatId;
+          return `
+            <button type="button" data-mat="${m.id}" class="mat-card text-left p-2.5 rounded-xl border transition ${act ? 'border-2 border-indigo-600 bg-indigo-50/70' : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300'}">
+              <div class="font-bold text-xs sm:text-sm text-slate-900">${m.name}</div>
+              <div class="text-[10px] text-slate-500 truncate">${m.desc}</div>
+              <div class="text-[11px] font-semibold text-indigo-700 mt-0.5 tabular-nums">${m.spoolPrice} บ.</div>
+            </button>
+          `;
+        }).join('');
+        document.querySelectorAll('.mat-card').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeMatId = btn.dataset.mat;
+            const m = materials[activeMatId];
+            $('matName').value = m.name;
+            $('spoolPrice').value = m.spoolPrice;
+            $('spoolWeightG').value = m.spoolWeightG;
+            $('density').value = m.density;
+            $('printW').value = m.printW;
+            $('preheatMin').value = m.preheatMin;
+            $('preheatW').value = m.preheatW;
+            $('failPct').value = m.failPct;
+            $('useDryer').checked = m.useDryer;
+            $('dryerCost').value = m.dryerCost;
+            renderMatCards();
+            if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst();
+            updateAll();
+          });
+        });
+      }
+
+      // ================= STL & 3MF PARSING =================
+      function unitScale(u) {
+        if (u === 'cm' || u === 'centimeter') return 10;
+        if (u === 'inch') return 25.4;
+        if (u === 'meter') return 1000;
+        if (u === 'foot') return 304.8;
+        if (u === 'micron') return 0.001;
+        return 1;
+      }
+
+      function parseBinarySTL(buf) {
+        const dv = new DataView(buf);
+        const n = dv.getUint32(80, true);
+        const tris = [];
+        let off = 84;
+        for (let i = 0; i < n; i++) {
+          off += 12;
+          const v0 = [dv.getFloat32(off, true), dv.getFloat32(off + 4, true), dv.getFloat32(off + 8, true)]; off += 12;
+          const v1 = [dv.getFloat32(off, true), dv.getFloat32(off + 4, true), dv.getFloat32(off + 8, true)]; off += 12;
+          const v2 = [dv.getFloat32(off, true), dv.getFloat32(off + 4, true), dv.getFloat32(off + 8, true)]; off += 12;
+          off += 2;
+          tris.push([v0, v1, v2]);
+        }
+        return tris;
+      }
+
+      function parseASCIISTL(text) {
+        const tris = [];
+        const re = /vertex\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
+        let v = [], m;
+        while ((m = re.exec(text)) !== null) {
+          v.push([parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
+          if (v.length === 3) { tris.push(v); v = []; }
+        }
+        return tris;
+      }
+
+      function calcStats(tris, scale = 1) {
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        let vol = 0, area = 0;
+        for (let i = 0; i < tris.length; i++) {
+          const [a, b, c] = tris[i];
+          const ax = a[0] * scale, ay = a[1] * scale, az = a[2] * scale;
+          const bx = b[0] * scale, by = b[1] * scale, bz = b[2] * scale;
+          const cx = c[0] * scale, cy = c[1] * scale, cz = c[2] * scale;
+          minX = Math.min(minX, ax, bx, cx); maxX = Math.max(maxX, ax, bx, cx);
+          minY = Math.min(minY, ay, by, cy); maxY = Math.max(maxY, ay, by, cy);
+          minZ = Math.min(minZ, az, bz, cz); maxZ = Math.max(maxZ, az, bz, cz);
+          const cx1 = by * cz - bz * cy, cy1 = bz * cx - bx * cz, cz1 = bx * cy - by * cx;
+          vol += (ax * cx1 + ay * cy1 + az * cz1) / 6;
+          const abx = bx - ax, aby = by - ay, abz = bz - az;
+          const acx = cx - ax, acy = cy - ay, acz = cz - az;
+          const nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+          area += 0.5 * Math.sqrt(nx * nx + ny * ny + nz * nz);
+        }
+        return {
+          volCm3: Math.abs(vol) / 1000,
+          areaCm2: area / 100,
+          bbox: { x: maxX - minX, y: maxY - minY, z: maxZ - minZ, minX, minY, minZ, maxX, maxY, maxZ }
+        };
+      }
+
+      function applyAffine(p, m) {
+        if (!m || m.length < 12) return p;
+        return [
+          m[0] * p[0] + m[3] * p[1] + m[6] * p[2] + m[9],
+          m[1] * p[0] + m[4] * p[1] + m[7] * p[2] + m[10],
+          m[2] * p[0] + m[5] * p[1] + m[8] * p[2] + m[11],
+        ];
+      }
+
+      async function parse3MF(file) {
+        if (typeof JSZip === 'undefined') throw new Error('ไม่พบไลบรารี JSZip กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+        const zip = await JSZip.loadAsync(file);
+        const mainF = zip.file('3D/3dmodel.model');
+        if (!mainF) throw new Error('ไม่พบไฟล์ 3D/3dmodel.model ใน .3mf');
+        const parser = new DOMParser();
+        const mainDoc = parser.parseFromString(await mainF.async('string'), 'application/xml');
+        const scale = unitScale((mainDoc.documentElement.getAttribute('unit') || 'millimeter').toLowerCase());
+        const objMap = {};
+
+        async function loadObjs(doc, keyPrefix) {
+          Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'object').forEach(obj => {
+            const id = obj.getAttribute('id');
+            const mesh = Array.from(obj.children).find(el => el.localName === 'mesh');
+            if (!mesh) return;
+            const verts = [], tris = [];
+            Array.from(mesh.getElementsByTagName('*')).forEach(el => {
+              if (el.localName === 'vertex') verts.push([parseFloat(el.getAttribute('x')), parseFloat(el.getAttribute('y')), parseFloat(el.getAttribute('z'))]);
+              else if (el.localName === 'triangle') {
+                const v1 = verts[parseInt(el.getAttribute('v1'), 10)];
+                const v2 = verts[parseInt(el.getAttribute('v2'), 10)];
+                const v3 = verts[parseInt(el.getAttribute('v3'), 10)];
+                if (v1 && v2 && v3) tris.push([v1, v2, v3]);
+              }
+            });
+            objMap[`${keyPrefix}#${id}`] = tris;
+          });
+        }
+        await loadObjs(mainDoc, 'main');
+
+        const allTris = [];
+        async function collect(doc, oid, prefix, tf) {
+          const objs = Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === 'object' && el.getAttribute('id') === oid);
+          for (const obj of objs) {
+            if (objMap[`${prefix}#${oid}`]) objMap[`${prefix}#${oid}`].forEach(t => allTris.push(t.map(p => applyAffine(p, tf))));
+            const comps = Array.from(obj.getElementsByTagName('*')).filter(el => el.localName === 'component');
+            for (const c of comps) {
+              const cid = c.getAttribute('objectid');
+              const tfStr = c.getAttribute('transform');
+              const nextTf = tfStr ? tfStr.trim().split(/\s+/).map(Number) : tf;
+              const pAttr = c.getAttribute('p:path') || c.getAttributeNS('http://schemas.microsoft.com/3dmanufacturing/production/2015/06', 'path');
+              if (pAttr) {
+                const clean = pAttr.replace(/^\//, '');
+                const zf = zip.file(clean);
+                if (zf) {
+                  const cDoc = parser.parseFromString(await zf.async('string'), 'application/xml');
+                  await loadObjs(cDoc, clean);
+                  await collect(cDoc, cid, clean, nextTf);
+                }
+              } else {
+                await collect(doc, cid, prefix, nextTf);
+              }
+            }
+          }
+        }
+        const items = Array.from(mainDoc.getElementsByTagName('*')).filter(el => el.localName === 'item');
+        if (items.length > 0) {
+          for (const it of items) {
+            const tfStr = it.getAttribute('transform');
+            await collect(mainDoc, it.getAttribute('objectid'), 'main', tfStr ? tfStr.trim().split(/\s+/).map(Number) : null);
+          }
+        } else {
+          Object.values(objMap).forEach(arr => arr.forEach(t => allTris.push(t)));
+        }
+        if (allTris.length === 0) throw new Error('ไม่พบข้อมูลโมเดลในไฟล์ .3mf');
+        return { triangles: allTris, ...calcStats(allTris, scale) };
+      }
+
+      async function handleFiles(files) {
+        const alertBox = $('file-alert');
+        alertBox.classList.add('hidden');
+        for (const file of files) {
+          const ext = file.name.split('.').pop().toLowerCase();
+          try {
+            if (ext === 'stl') {
+              const buf = await file.arrayBuffer();
+              let tris = [];
+              if (buf.byteLength >= 84) {
+                const n = new DataView(buf).getUint32(80, true);
+                if (84 + n * 50 === buf.byteLength) tris = parseBinarySTL(buf);
+              }
+              if (tris.length === 0) {
+                const text = new TextDecoder().decode(buf);
+                if (!/solid/i.test(text) || !/facet/i.test(text)) throw new Error('ไฟล์ STL ไม่ถูกต้อง');
+                tris = parseASCIISTL(text);
+              }
+              uploadedFiles.push({ id: Date.now() + Math.random(), name: file.name, type: 'STL', qty: 1, triangles: tris, ...calcStats(tris, unitScale(stlUnit)) });
+            } else if (ext === '3mf') {
+              const res = await parse3MF(file);
+              uploadedFiles.push({ id: Date.now() + Math.random(), name: file.name, type: '3MF', qty: 1, ...res });
+            } else {
+              throw new Error(`ไม่รองรับไฟล์ .${ext}`);
+            }
+          } catch (err) {
+            alertBox.className = 'rounded-xl border border-rose-200 bg-rose-50 text-rose-800 px-3.5 py-2 text-xs';
+            alertBox.textContent = `${file.name}: ${err.message}`;
+            alertBox.classList.remove('hidden');
+          }
+        }
+        renderFiles();
+        draw3D();
+        if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst();
+        updateAll();
+      }
+
+      function addTestCube() {
+        const s = 50; // 50x50x50 mm
+        const p = [[0,0,0],[s,0,0],[s,s,0],[0,s,0],[0,0,s],[s,0,s],[s,s,s],[0,s,s]];
+        const idx = [
+          [0,2,1],[0,3,2], // bottom
+          [4,5,6],[4,6,7], // top
+          [0,1,5],[0,5,4], // front
+          [2,3,7],[2,7,6], // back
+          [0,4,7],[0,7,3], // left
+          [1,2,6],[1,6,5], // right
+        ];
+        const tris = idx.map(t => [p[t[0]], p[t[1]], p[t[2]]]);
+        uploadedFiles.push({ id: Date.now() + Math.random(), name: 'กล่องทดสอบ_50x50x50mm.stl', type: 'STL', qty: 1, triangles: tris, ...calcStats(tris, 1) });
+        renderFiles();
+        draw3D();
+        if ($('autoSyncFiles').checked) applyFileEst();
+        toast('เพิ่มกล่องทดสอบ 50×50×50 มม. (125 cm³) เรียบร้อย');
+      }
+
+      function estimateFromFiles() {
+        let vol = 0, sa = 0, qty = 0;
+        uploadedFiles.forEach(f => { vol += f.volCm3 * f.qty; sa += f.areaCm2 * f.qty; qty += f.qty; });
+        const walls = num($('paramWalls').value, 3);
+        const infill = num($('paramInfill').value, 20);
+        const support = num($('paramSupport').value, 10);
+        const flow = Math.max(1, num($('paramFlow').value, 12));
+        const density = num($('density').value, 1.07);
+        const effShell = Math.min(vol, sa * (walls * 0.42 / 10));
+        const printedVol = (effShell + Math.max(0, vol - effShell) * (infill / 100)) * (1 + support / 100);
+        return { vol, sa, qty, estGrams: printedVol * density, estHours: printedVol / flow };
+      }
+
+      function applyFileEst() {
+        if (uploadedFiles.length === 0) return;
+        const est = estimateFromFiles();
+        $('totalGrams').value = Math.max(1, Math.round(est.estGrams));
+        $('totalPrintHr').value = Math.max(0.1, Number(est.estHours.toFixed(1)));
+        $('totalQty').value = Math.max(1, est.qty);
+        if (uploadedFiles.length === 1) $('jobName').value = uploadedFiles[0].name.replace(/\.(stl|3mf)$/i, '');
+        updateAll();
+      }
+
+      function renderFiles() {
+        if (uploadedFiles.length === 0) {
+          $('file-list').innerHTML = '';
+          $('est-readout').textContent = 'ยังไม่มีไฟล์ — กด "ทดสอบด้วยกล่อง 50×50×50 มม." เพื่อทดลอง';
+          $('preview-empty').classList.remove('hidden');
+          $('preview-dims').innerHTML = '<span>W×D×H: —</span><span>สามเหลี่ยม: —</span>';
+          return;
+        }
+        $('preview-empty').classList.add('hidden');
+        const est = estimateFromFiles();
+        $('est-readout').textContent = `รวม ${est.vol.toFixed(1)} cm³ (${est.sa.toFixed(0)} cm²) → ~${Math.round(est.estGrams)} ก. · ~${est.estHours.toFixed(1)} ชม.`;
+        $('file-list').innerHTML = uploadedFiles.map((f, i) => `
+          <div class="rounded-xl border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-900 truncate">${f.name} <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px]">${f.type}</span></div>
+              <div class="text-[11px] text-slate-500 tabular-nums">${f.bbox.x.toFixed(1)}×${f.bbox.y.toFixed(1)}×${f.bbox.z.toFixed(1)} มม. · ${f.volCm3.toFixed(1)} cm³</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input type="number" min="1" value="${f.qty}" data-fq="${i}" class="fq w-12 px-1.5 py-0.5 rounded border border-slate-300 text-center tabular-nums" />
+              <button type="button" data-fd="${i}" class="fd px-2 py-0.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold">ลบ</button>
+            </div>
+          </div>
+        `).join('');
+        document.querySelectorAll('.fq').forEach(el => el.addEventListener('change', () => {
+          uploadedFiles[Number(el.dataset.fq)].qty = Math.max(1, parseInt(el.value, 10) || 1);
+          renderFiles(); if ($('autoSyncFiles').checked) applyFileEst();
+        }));
+        document.querySelectorAll('.fd').forEach(btn => btn.addEventListener('click', () => {
+          uploadedFiles.splice(Number(btn.dataset.fd), 1);
+          renderFiles(); draw3D(); updateAll();
+        }));
+      }
+
+      // ================= PURE 2D CANVAS 3D PREVIEW =================
+      function draw3D() {
+        const cv = $('preview3d');
+        const rect = cv.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.max(100, rect.width * dpr);
+        cv.height = Math.max(100, rect.height * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.scale(dpr, dpr);
+        const w = rect.width, h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+        if (uploadedFiles.length === 0) return;
+
+        const f = uploadedFiles[uploadedFiles.length - 1];
+        $('preview-title').textContent = f.name;
+        $('preview-dims').innerHTML = `<span>W×D×H: ${f.bbox.x.toFixed(1)}×${f.bbox.y.toFixed(1)}×${f.bbox.z.toFixed(1)} มม.</span><span>สามเหลี่ยม: ${f.triangles.length.toLocaleString()}</span>`;
+
+        const cx = (f.bbox.minX + f.bbox.maxX) / 2, cy = (f.bbox.minY + f.bbox.maxY) / 2, cz = (f.bbox.minZ + f.bbox.maxZ) / 2;
+        const maxD = Math.max(f.bbox.x, f.bbox.y, f.bbox.z, 1);
+        const sc = (Math.min(w, h) * 0.62) / maxD * zoom;
+        const cY = Math.cos(rotY), sY = Math.sin(rotY), cX = Math.cos(rotX), sX = Math.sin(rotX);
+        const proj = (px, py, pz) => {
+          const x = px - cx, y = py - cy, z = pz - cz;
+          const rx = x * cY - y * sY, ry = x * sY + y * cY;
+          return [w / 2 + rx * sc, h / 2 - (ry * cX - z * sX) * sc, ry * sX + z * cX];
+        };
+
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(148,163,184,0.18)'; ctx.lineWidth = 1;
+        const gs = maxD * 0.8;
+        for (let i = -3; i <= 3; i++) {
+          const t = (i / 3) * gs;
+          const a = proj(cx + t, cy - gs, f.bbox.minZ), b = proj(cx + t, cy + gs, f.bbox.minZ);
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+          const c = proj(cx - gs, cy + t, f.bbox.minZ), d = proj(cx + gs, cy + t, f.bbox.minZ);
+          ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+        }
+
+        // Subsample if > 40,000 triangles (keep preview snappy)
+        const step = f.triangles.length > 40000 ? Math.ceil(f.triangles.length / 4000) : Math.max(1, Math.ceil(f.triangles.length / 4000));
+        const faces = [];
+        for (let i = 0; i < f.triangles.length; i += step) {
+          const t = f.triangles[i];
+          const p0 = proj(t[0][0], t[0][1], t[0][2]);
+          const p1 = proj(t[1][0], t[1][1], t[1][2]);
+          const p2 = proj(t[2][0], t[2][1], t[2][2]);
+          const nz = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+          const shade = nz >= 0 ? 0.92 : 0.48;
+          faces.push({ p0, p1, p2, z: (p0[2] + p1[2] + p2[2]) / 3, shade });
+        }
+        faces.sort((a, b) => a.z - b.z);
+        for (const fc of faces) {
+          ctx.fillStyle = `rgb(${Math.round(79 * fc.shade)},${Math.round(170 * fc.shade)},${Math.round(205 * fc.shade)})`;
+          ctx.beginPath(); ctx.moveTo(fc.p0[0], fc.p0[1]); ctx.lineTo(fc.p1[0], fc.p1[1]); ctx.lineTo(fc.p2[0], fc.p2[1]); ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // ================= COST CALCULATION =================
+      function readState() {
+        return {
+          jobName: $('jobName').value.trim() || 'ชิ้นงานพิมพ์ 3D',
+          matName: $('matName').value.trim() || activeMatId,
+          totalGrams: num($('totalGrams').value, 0),
+          totalPrintHr: num($('totalPrintHr').value, 0),
+          totalQty: Math.max(1, Math.floor(num($('totalQty').value, 1))),
+          spoolPrice: num($('spoolPrice').value, 0),
+          spoolWeightG: Math.max(1, num($('spoolWeightG').value, 1000)),
+          density: num($('density').value, 1.07),
+          elecRate: num($('elecRate').value, 0),
+          printW: num($('printW').value, 0),
+          preheatMin: num($('preheatMin').value, 0),
+          preheatW: num($('preheatW').value, 0),
+          failPct: num($('failPct').value, 0),
+          machinePrice: num($('machinePrice').value, 0),
+          paybackHr: Math.max(1, num($('paybackHr').value, 500)),
+          laborRate: num($('laborRate').value, 0),
+          laborMin: num($('laborMin').value, 0),
+          extraLaborPerPc: num($('extraLaborPerPc').value, 0),
+          includeExtras: $('includeExtras').checked,
+          useDryer: $('useDryer').checked,
+          dryerCost: num($('dryerCost').value, 0),
+          maintPerHr: num($('maintPerHr').value, 0),
+          usePack: $('usePack').checked,
+          packCost: num($('packCost').value, 0),
+          packPassThrough: $('packPassThrough').checked,
+          markup: num($('markup').value, 0),
+          gpPct: Math.min(99, num($('gpPct').value, 0)),
+          shipping: num($('shipping').value, 0),
+          minOrder: num($('minOrder').value, 0),
+          useVat: $('useVat').checked,
+        };
+      }
+
+      function calc(s) {
+        const machHr = s.totalPrintHr + (s.preheatMin / 60);
+        const filament = s.totalGrams * (s.spoolPrice / s.spoolWeightG);
+        const elec = (s.totalPrintHr * s.printW / 1000 + (s.preheatMin / 60) * s.preheatW / 1000) * s.elecRate;
+        const fail = (filament + elec) * (s.failPct / 100);
+        const dep = machHr * (s.machinePrice / s.paybackHr);
+        const labor = (s.laborMin / 60) * s.laborRate + Math.max(0, s.totalQty - 1) * s.extraLaborPerPc;
+        const dryer = (s.includeExtras && s.useDryer) ? s.dryerCost : 0;
+        const maint = s.includeExtras ? (machHr * s.maintPerHr) : 0;
+        const pack = (s.includeExtras && s.usePack) ? s.packCost : 0;
+        const extras = dryer + maint + pack;
+        const fullCost = filament + elec + fail + dep + labor + extras;
+        let baseSell = s.packPassThrough
+          ? ((fullCost - pack) * (1 + s.markup / 100) + pack)
+          : (fullCost * (1 + s.markup / 100));
+        if (s.minOrder > 0) baseSell = Math.max(baseSell, s.minOrder);
+        const profit = baseSell - fullCost;
+        const marginPct = baseSell > 0 ? (profit / baseSell) * 100 : 0;
+        const listExVat = baseSell / (1 - s.gpPct / 100);
+        const gpFee = listExVat - baseSell;
+        const vatAmt = s.useVat ? (listExVat * 0.07) : 0;
+        const finalPrice = listExVat + vatAmt + s.shipping;
+        return { machHr, filament, elec, fail, dep, labor, dryer, maint, pack, extras, fullCost, baseSell, profit, marginPct, listExVat, gpFee, vatAmt, finalPrice };
+      }
+
+      function updateAll() {
+        const s = readState(), c = calc(s);
+        $('lbl-markup').textContent = `${s.markup}%`;
+        $('lbl-margin').textContent = `${c.marginPct.toFixed(1)}%`;
+        $('lbl-infill').textContent = `${$('paramInfill').value}%`;
+        $('lbl-support').textContent = `${$('paramSupport').value}%`;
+        $('extras-fields').classList.toggle('opacity-40', !s.includeExtras);
+
+        // Save current material edits
+        if (materials[activeMatId]) {
+          Object.assign(materials[activeMatId], {
+            name: s.matName, spoolPrice: s.spoolPrice, spoolWeightG: s.spoolWeightG,
+            density: s.density, printW: s.printW, preheatMin: s.preheatMin,
+            preheatW: s.preheatW, failPct: s.failPct, useDryer: s.useDryer, dryerCost: s.dryerCost
+          });
+          saveMaterials();
+        }
+
+        // KPIs
+        $('kpi-full').textContent = `${fmt(c.fullCost)} ฿`;
+        $('kpi-direct').textContent = `ต้นทุนตรง ${fmt(c.filament + c.elec)} ฿`;
+        $('kpi-sell').textContent = `${fmt(c.baseSell)} ฿`;
+        $('kpi-sell-sub').textContent = `Markup ${s.markup}%`;
+        $('kpi-profit').textContent = `${fmt(c.profit)} ฿`;
+        $('kpi-margin').textContent = `Margin ${c.marginPct.toFixed(1)}%`;
+        $('kpi-final').textContent = `${fmt(c.finalPrice)} ฿`;
+        $('kpi-final-sub').textContent = `GP ${s.gpPct}% · ${s.useVat ? 'รวม VAT 7%' : 'ไม่รวม VAT'}`;
+        $('kpi-unit').textContent = `${fmt(c.finalPrice / s.totalQty)} ฿`;
+        $('kpi-unit-sub').textContent = `จำนวน ${s.totalQty} ชิ้น`;
+        $('mach-hr-badge').textContent = `ครองเครื่อง ${c.machHr.toFixed(2)} ชม.`;
+
+        // Print Header
+        $('print-date').textContent = new Date().toLocaleDateString('th-TH');
+        $('print-mat').textContent = s.matName;
+        $('print-job').textContent = s.jobName;
+        $('print-g').textContent = `${s.totalGrams} ก.`;
+        $('print-hr').textContent = `${s.totalPrintHr.toFixed(1)} ชม.`;
+        $('print-qty').textContent = `${s.totalQty} ชิ้น`;
+
+        // Breakdown Table
+        const rows = [
+          [`ค่าเส้น ${s.matName} (${s.totalGrams} ก. × ${fmt(s.spoolPrice / s.spoolWeightG)})`, c.filament],
+          ['ค่าไฟพิมพ์ + อุ่นตู้', c.elec],
+          [`สำรองงานเสีย (${s.failPct}%)`, c.fail],
+          [`ค่าคืนทุนเครื่อง (${c.machHr.toFixed(2)} ชม. × ${fmt(s.machinePrice / s.paybackHr)})`, c.dep],
+          ['ค่าแรงหน้างาน', c.labor],
+          ['ค่าอบเส้น', c.dryer],
+          ['ค่าซ่อมบำรุง/อะไหล่', c.maint],
+          [`ค่ากล่องและแพ็กกิ้ง${s.packPassThrough ? ' (ไม่บวก Markup)' : ''}`, c.pack],
+        ];
+        $('breakdown-tbody').innerHTML = rows.map(r => `<tr><td class="py-2 px-4">${r[0]}</td><td class="py-2 px-4 text-right">${fmt(r[1])} ฿</td></tr>`).join('') +
+          `<tr class="bg-slate-50 font-bold"><td class="py-2 px-4">จุดคุ้มทุนรวม (0%)</td><td class="py-2 px-4 text-right">${fmt(c.fullCost)} ฿</td></tr>` +
+          `<tr class="text-teal-700 font-semibold"><td class="py-2 px-4">กำไรสุทธิ</td><td class="py-2 px-4 text-right">${fmt(c.profit)} ฿</td></tr>` +
+          `<tr class="bg-indigo-50 text-indigo-800 font-bold"><td class="py-2 px-4">ราคาขายก่อน GP/VAT</td><td class="py-2 px-4 text-right">${fmt(c.baseSell)} ฿</td></tr>` +
+          (s.gpPct > 0 ? `<tr><td class="py-2 px-4 text-slate-600">ค่าธรรมเนียม GP (${s.gpPct}%)</td><td class="py-2 px-4 text-right">${fmt(c.gpFee)} ฿</td></tr>` : '') +
+          (s.useVat ? `<tr><td class="py-2 px-4 text-slate-600">VAT 7%</td><td class="py-2 px-4 text-right">${fmt(c.vatAmt)} ฿</td></tr>` : '') +
+          (s.shipping > 0 ? `<tr><td class="py-2 px-4 text-slate-600">ค่าจัดส่งแยก</td><td class="py-2 px-4 text-right">${fmt(s.shipping)} ฿</td></tr>` : '') +
+          `<tr class="bg-slate-900 text-white font-bold"><td class="py-2.5 px-4">ราคาตั้งขายสุทธิ</td><td class="py-2.5 px-4 text-right">${fmt(c.finalPrice)} ฿</td></tr>`;
+
+        // Charts
+        const labels = ['ค่าเส้น', 'ค่าไฟ', 'สำรองเสีย', 'คืนทุนเครื่อง', 'ค่าแรง', 'อบ+ซ่อม+แพ็ก', 'กำไร'];
+        const vals = [c.filament, c.elec, c.fail, c.dep, c.labor, c.extras, Math.max(0, c.profit)];
+        const colors = ['#1e293b', '#0ea5e9', '#f59e0b', '#4f46e5', '#8b5cf6', '#94a3b8', '#0d9488'];
+
+        if (!doughnutChart) {
+          doughnutChart = new Chart($('doughnutChart').getContext('2d'), {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }] },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { font: { family: "'Noto Sans Thai', sans-serif", size: 10 }, boxWidth: 10 } } } }
+          });
+        } else { doughnutChart.data.datasets[0].data = vals; doughnutChart.update(); }
+
+        if (!stackedBarChart) {
+          stackedBarChart = new Chart($('stackedBarChart').getContext('2d'), {
+            type: 'bar',
+            data: { labels: ['โครงสร้างราคา'], datasets: labels.map((l, i) => ({ label: l, data: [vals[i]], backgroundColor: colors[i] })) },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } }, plugins: { legend: { position: 'bottom', labels: { font: { family: "'Noto Sans Thai', sans-serif", size: 10 }, boxWidth: 10 } } } }
+          });
+        } else { stackedBarChart.data.datasets.forEach((ds, i) => ds.data = [vals[i]]); stackedBarChart.update(); }
+
+        renderMatrix(s);
+      }
+
+      function renderMatrix(s) {
+        $('mx-g').textContent = `${s.totalGrams} ก.`;
+        $('mx-hr').textContent = `${s.totalPrintHr.toFixed(1)} ชม.`;
+        const matKeys = ['ASA', 'PLA', 'PLA+', 'PETG'];
+        const pbs = [300, 500, 1000];
+        const chartLabels = matKeys.map(k => materials[k].name);
+        const seriesData = pbs.map(pb => matKeys.map(k => {
+          const m = materials[k];
+          return calc({ ...s, spoolPrice: m.spoolPrice, spoolWeightG: mxSpoolG, density: m.density, printW: m.printW, preheatMin: m.preheatMin, preheatW: m.preheatW, failPct: m.failPct, useDryer: m.useDryer, dryerCost: m.dryerCost, paybackHr: pb, laborRate: mxLabor }).baseSell;
+        }));
+
+        $('matrix-tbody').innerHTML = matKeys.map(k => {
+          const m = materials[k];
+          const cols = pbs.map(pb => {
+            const r = calc({ ...s, spoolPrice: m.spoolPrice, spoolWeightG: mxSpoolG, density: m.density, printW: m.printW, preheatMin: m.preheatMin, preheatW: m.preheatW, failPct: m.failPct, useDryer: m.useDryer, dryerCost: m.dryerCost, paybackHr: pb, laborRate: mxLabor });
+            return `<td class="py-2.5 px-3 text-right">${fmt(r.fullCost)} / <strong class="text-indigo-700">${fmt(r.baseSell)}</strong></td>`;
+          }).join('');
+          return `<tr><td class="py-2.5 px-3 font-semibold">${m.name} <span class="text-xs text-slate-400">(${m.spoolPrice}/${mxSpoolG === 1000 ? 'กก.' : '500ก.'})</span></td>${cols}</tr>`;
+        }).join('');
+
+        if (!matrixChart) {
+          matrixChart = new Chart($('matrixChart').getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: chartLabels,
+              datasets: [
+                { label: 'คืนทุน 300 ชม.', data: seriesData[0], backgroundColor: '#6366f1' },
+                { label: 'คืนทุน 500 ชม.', data: seriesData[1], backgroundColor: '#0d9488' },
+                { label: 'คืนทุน 1,000 ชม.', data: seriesData[2], backgroundColor: '#94a3b8' },
+              ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+          });
+        } else {
+          matrixChart.data.datasets[0].data = seriesData[0];
+          matrixChart.data.datasets[1].data = seriesData[1];
+          matrixChart.data.datasets[2].data = seriesData[2];
+          matrixChart.update();
+        }
+      }
+
+      // ================= HISTORY & CSV =================
+      function loadHist() { try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch { return []; } }
+      function saveHist(arr) { try { localStorage.setItem(HIST_KEY, JSON.stringify(arr)); } catch {} }
+      function renderHist() {
+        const q = ($('hist-search').value || '').trim().toLowerCase();
+        const all = loadHist();
+        $('hist-badge').textContent = all.length;
+        const filtered = all.map((it, idx) => ({ it, idx })).filter(x => !q || `${x.it.state.jobName} ${x.it.state.matName}`.toLowerCase().includes(q));
+        if (filtered.length === 0) {
+          $('hist-list').innerHTML = '<div class="py-10 text-center text-slate-400 text-sm">ไม่พบประวัติใบเสนอราคา</div>';
+          return;
+        }
+        $('hist-list').innerHTML = filtered.map(({ it, idx }) => `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <div>
+              <div class="font-bold text-slate-900">${it.state.jobName} <span class="ml-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">${it.state.matName}</span></div>
+              <div class="text-[11px] text-slate-500 tabular-nums">${it.state.totalGrams} ก. · ${it.state.totalPrintHr} ชม. · ${it.state.totalQty} ชิ้น · ${it.date}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="text-right tabular-nums"><div class="font-bold text-slate-900">${fmt(it.finalPrice)} ฿</div><div class="text-[10px] text-slate-500">คุ้มทุน ${fmt(it.fullCost)} ฿</div></div>
+              <button type="button" data-hl="${idx}" class="hl px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-indigo-700 text-xs font-medium">โหลด</button>
+              <button type="button" data-hd="${idx}" class="hd px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-medium">ลบ</button>
+            </div>
+          </div>
+        `).join('');
+        document.querySelectorAll('.hl').forEach(b => b.addEventListener('click', () => {
+          const item = loadHist()[Number(b.dataset.hl)];
+          if (!item) return;
+          const st = item.state;
+          $('jobName').value = st.jobName; $('matName').value = st.matName; $('totalGrams').value = st.totalGrams;
+          $('totalPrintHr').value = st.totalPrintHr; $('totalQty').value = st.totalQty; $('spoolPrice').value = st.spoolPrice;
+          $('spoolWeightG').value = st.spoolWeightG; $('density').value = st.density; $('printW').value = st.printW;
+          $('preheatMin').value = st.preheatMin; $('preheatW').value = st.preheatW; $('failPct').value = st.failPct;
+          $('machinePrice').value = st.machinePrice; $('paybackHr').value = st.paybackHr; $('laborRate').value = st.laborRate;
+          $('laborMin').value = st.laborMin; $('extraLaborPerPc').value = st.extraLaborPerPc; $('includeExtras').checked = st.includeExtras;
+          $('useDryer').checked = st.useDryer; $('dryerCost').value = st.dryerCost; $('maintPerHr').value = st.maintPerHr;
+          $('usePack').checked = st.usePack; $('packCost').value = st.packCost; $('packPassThrough').checked = st.packPassThrough;
+          $('markup').value = st.markup; $('gpPct').value = st.gpPct; $('shipping').value = st.shipping;
+          $('minOrder').value = st.minOrder; $('useVat').checked = st.useVat;
+          switchTab('tab-calc'); updateAll(); toast('โหลดข้อมูลกลับมาแก้ไขแล้ว');
+        }));
+        document.querySelectorAll('.hd').forEach(b => b.addEventListener('click', () => {
+          const arr = loadHist(); arr.splice(Number(b.dataset.hd), 1); saveHist(arr); renderHist(); toast('ลบรายการแล้ว');
+        }));
+      }
+
+      function switchTab(id) {
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== id));
+        document.querySelectorAll('.main-tab').forEach(b => {
+          const act = b.dataset.tab === id;
+          b.className = `main-tab whitespace-nowrap px-4 py-2.5 text-sm border-b-2 transition ${act ? 'font-semibold border-indigo-600 text-indigo-700' : 'font-medium border-transparent text-slate-600 hover:text-slate-900'}`;
+        });
+      }
+
+      // ================= EVENTS =================
+      document.querySelectorAll('.main-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      const dz = $('dropzone');
+      dz.addEventListener('click', () => $('fileInput').click());
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drop-active'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+      dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drop-active'); handleFiles(e.dataTransfer.files); });
+      $('fileInput').addEventListener('change', e => handleFiles(e.target.files));
+      $('btn-test-cube').addEventListener('click', addTestCube);
+      $('btn-apply-est').addEventListener('click', applyFileEst);
+
+      document.querySelectorAll('.unit-btn').forEach(b => b.addEventListener('click', () => {
+        stlUnit = b.dataset.unit;
+        document.querySelectorAll('.unit-btn').forEach(x => x.className = `unit-btn px-2 py-0.5 text-[11px] ${x === b ? 'font-semibold bg-indigo-600 text-white' : 'font-medium text-slate-600 hover:bg-slate-100'}`);
+        uploadedFiles.forEach(f => { if (f.type === 'STL') Object.assign(f, calcStats(f.triangles, unitScale(stlUnit))); });
+        renderFiles(); draw3D(); if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst();
+      }));
+
+      ['paramWalls', 'paramInfill', 'paramSupport', 'paramFlow'].forEach(id => $(id).addEventListener('input', () => {
+        renderFiles(); if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst(); updateAll();
+      }));
+      $('btn-flow-12').addEventListener('click', () => { $('paramFlow').value = 12; renderFiles(); if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst(); updateAll(); });
+      $('btn-flow-22').addEventListener('click', () => { $('paramFlow').value = 22; renderFiles(); if ($('autoSyncFiles').checked && uploadedFiles.length > 0) applyFileEst(); updateAll(); });
+
+      // 3D pointer
+      const cv = $('preview3d');
+      cv.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+      cv.addEventListener('pointermove', e => { if (!dragging) return; rotY += (e.clientX - lx) * 0.01; rotX += (e.clientY - ly) * 0.01; lx = e.clientX; ly = e.clientY; draw3D(); });
+      cv.addEventListener('pointerup', () => dragging = false);
+      cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.3, Math.min(4, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); draw3D(); }, { passive: false });
+      $('btn-zoom-in').addEventListener('click', () => { zoom = Math.min(4, zoom * 1.2); draw3D(); });
+      $('btn-zoom-out').addEventListener('click', () => { zoom = Math.max(0.3, zoom / 1.2); draw3D(); });
+      $('btn-view-reset').addEventListener('click', () => { rotX = 0.55; rotY = -0.65; zoom = 1.0; draw3D(); });
+      window.addEventListener('resize', draw3D);
+
+      document.querySelectorAll('.spool-btn').forEach(b => b.addEventListener('click', () => { $('spoolWeightG').value = b.dataset.spool; updateAll(); }));
+      document.querySelectorAll('.pb-btn').forEach(b => b.addEventListener('click', () => {
+        $('paybackHr').value = b.dataset.pb;
+        document.querySelectorAll('.pb-btn').forEach(x => x.className = `pb-btn px-2 py-0.5 rounded border ${x === b ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-slate-50'}`);
+        updateAll();
+      }));
+      document.querySelectorAll('.mx-spool-btn').forEach(b => b.addEventListener('click', () => {
+        mxSpoolG = Number(b.dataset.mxspool);
+        document.querySelectorAll('.mx-spool-btn').forEach(x => x.className = `mx-spool-btn px-3 py-1.5 ${x === b ? 'font-semibold bg-indigo-600 text-white' : 'font-medium text-slate-600 hover:bg-slate-100'}`);
+        updateAll();
+      }));
+      document.querySelectorAll('.mx-labor-btn').forEach(b => b.addEventListener('click', () => {
+        mxLabor = Number(b.dataset.mxlabor);
+        document.querySelectorAll('.mx-labor-btn').forEach(x => x.className = `mx-labor-btn px-3 py-1.5 ${x === b ? 'font-semibold bg-teal-600 text-white' : 'font-medium text-slate-600 hover:bg-slate-100'}`);
+        updateAll();
+      }));
+
+      document.querySelectorAll('input').forEach(el => { if (!['fileInput', 'hist-search'].includes(el.id) && !el.id.startsWith('param')) el.addEventListener('input', updateAll); });
+      $('hist-search').addEventListener('input', renderHist);
+
+      $('btn-save-hist').addEventListener('click', () => {
+        const s = readState(), c = calc(s);
+        const arr = loadHist();
+        arr.unshift({ state: s, fullCost: c.fullCost, finalPrice: c.finalPrice, date: new Date().toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) });
+        saveHist(arr); renderHist(); toast('บันทึกเข้าประวัติใบเสนอราคาแล้ว');
+      });
+      $('btn-clear-hist').addEventListener('click', () => { saveHist([]); renderHist(); toast('ล้างประวัติทั้งหมดแล้ว'); });
+      $('btn-export-csv').addEventListener('click', () => {
+        const arr = loadHist();
+        if (arr.length === 0) return toast('ยังไม่มีประวัติสำหรับ Export', true);
+        const head = ['วันที่', 'ชื่องาน/ลูกค้า', 'วัสดุ', 'จำนวน', 'น้ำหนัก(ก.)', 'เวลาพิมพ์(ชม.)', 'จุดคุ้มทุน(บาท)', 'ราคาขายสุทธิ(บาท)'];
+        const rows = arr.map(i => [i.date, i.state.jobName, i.state.matName, i.state.totalQty, i.state.totalGrams, i.state.totalPrintHr, i.fullCost.toFixed(2), i.finalPrice.toFixed(2)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+        const blob = new Blob(['\uFEFF' + [head.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '3d-print-quotes.csv'; a.click();
+        toast('Export ไฟล์ CSV (UTF-8 BOM) เรียบร้อย');
+      });
+      $('btn-copy-line').addEventListener('click', () => {
+        const s = readState(), c = calc(s);
+        const txt = `สรุปประเมินราคารับพิมพ์ 3D\n• ชิ้นงาน: ${s.jobName}\n• วัสดุ: ${s.matName}\n• จำนวน: ${s.totalQty} ชิ้น\n• น้ำหนักรวม: ${s.totalGrams} ก. | เวลาพิมพ์: ${s.totalPrintHr.toFixed(1)} ชม.\n• ยอดสุทธิที่ชำระ: ${fmt(c.finalPrice)} บาท (${s.useVat ? 'รวม VAT 7%' : 'ไม่รวม VAT'})`;
+        const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); toast('คัดลอกสรุปส่ง LINE แล้ว'); } catch { toast('คัดลอกไม่สำเร็จ', true); }
+        document.body.removeChild(ta);
+      });
+      $('btn-print').addEventListener('click', () => window.print());
+      $('btn-reset-all').addEventListener('click', () => {
+        localStorage.removeItem(MAT_KEY);
+        materials = JSON.parse(JSON.stringify(DEFAULT_MATERIALS));
+        activeMatId = 'ASA'; uploadedFiles = [];
+        const m = materials.ASA;
+        $('matName').value = m.name; $('spoolPrice').value = m.spoolPrice; $('spoolWeightG').value = m.spoolWeightG;
+        $('density').value = m.density; $('printW').value = m.printW; $('preheatMin').value = m.preheatMin; $('preheatW').value = m.preheatW;
+        $('failPct').value = m.failPct; $('useDryer').checked = m.useDryer; $('dryerCost').value = m.dryerCost;
+        $('jobName').value = 'ฝาครอบฐาน (ตัวอย่าง)'; $('totalGrams').value = 100; $('totalPrintHr').value = 4; $('totalQty').value = 1;
+        $('elecRate').value = 5; $('machinePrice').value = 4000; $('paybackHr').value = 500;
+        $('laborRate').value = 50; $('laborMin').value = 30; $('extraLaborPerPc').value = 5;
+        $('includeExtras').checked = true; $('maintPerHr').value = 3; $('usePack').checked = true; $('packCost').value = 20; $('packPassThrough').checked = false;
+        $('markup').value = 50; $('gpPct').value = 0; $('shipping').value = 0; $('minOrder').value = 0; $('useVat').checked = false;
+        renderMatCards(); renderFiles(); draw3D(); updateAll(); toast('รีเซ็ตค่าเริ่มต้นเรียบร้อย');
+      });
+
+      renderMatCards();
+      renderFiles();
+      renderHist();
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
